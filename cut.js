@@ -6,7 +6,8 @@ async function load() {
   const at = p => new URL('vendor/' + p, import.meta.url).href;
   return InteractiveSegmenter.createFromOptions(
     { wasmLoaderPath: at('vision_wasm_internal.js'), wasmBinaryPath: at('vision_wasm_internal.wasm') },
-    { baseOptions: { modelAssetPath: at('magic_touch.tflite'), delegate: 'CPU' }, outputConfidenceMasks: true, outputCategoryMask: false });
+    // A canvas from the page: some WebKit versions cannot draw WebGL on the off-screen one MediaPipe picks itself.
+    { canvas: document.createElement('canvas'), baseOptions: { modelAssetPath: at('magic_touch.tflite'), delegate: 'CPU' }, outputConfidenceMasks: true, outputCategoryMask: false });
 }
 export const ready = () => loading ??= load().catch(e => { loading = null; throw e; });
 

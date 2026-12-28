@@ -165,7 +165,7 @@ function toast(text, { undo, face: f } = {}) {
 function popup(p, good, extra = '') {
   $('nma').innerHTML = face(p.face); $('nsay').textContent = p.text; $('nsum').textContent = extra;
   $('nag').className = good ? 'good' : 'shake'; $('nok').className = good ? 'big p' : 'big y'; $('nok').textContent = t(good ? 'thanks' : 'sorry');
-  $('hear').hidden = !p.id; $('hear').onclick = () => speak(p.id); $('nag').showModal(); $('nok').focus();
+  $('hear').hidden = !p.id; $('hear').onclick = () => speak(p.id); $('toast').hidden = true; $('nag').showModal(); $('nok').focus();
 }
 $('nok').onclick = () => $('nag').close();
 $('nag').onclose = () => audio.pause();
@@ -203,15 +203,16 @@ async function cutAt(x, y) {
   me.busy = false; $('cutmsg').textContent = t(msg); $('cutok').disabled = !D.cut; paintForm();
 }
 async function takePhoto(file) {
-  const url = URL.createObjectURL(file);
+  const url = URL.createObjectURL(file), form = D;
+  shot = null; $('save').disabled = true;   // no saving until the photo is in
   try {
-    const im = new Image(); im.src = url; await im.decode();
+    const im = new Image(); im.src = url; await im.decode(); if (form !== D || !$('form').open) return;
     const k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight)), c = canvas(im.naturalWidth * k, im.naturalHeight * k), g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
     shot = { canvas: c }; useSquare(); $('photo').replaceChildren(c); $('err').textContent = '';
     c.onclick = e => { const r = c.getBoundingClientRect(); cutAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); };
     cutAt(.5, .5);
-  } catch { $('err').textContent = t('badPic'); } finally { URL.revokeObjectURL(url); }
+  } catch { if (form === D) { $('err').textContent = t('badPic'); paintForm(); } } finally { URL.revokeObjectURL(url); }
 }
 for (const id of ['cam', 'gal']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) takePhoto(f); };
 $('square').onclick = () => { useSquare(); shot = null; paintForm(); };
@@ -222,7 +223,12 @@ $('icons').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { D.i
 /* ---------- add and edit ---------- */
 for (const b of document.querySelectorAll('.money button')) {
   const i = b.previousElementSibling;
-  i.oninput = () => { const n = digits(i.value); i.value = n ? num(n) : ''; };
+  i.oninput = () => {
+    const after = i.value.slice(i.selectionEnd).replace(/\D/g, '').length, n = digits(i.value); i.value = n ? num(n) : '';
+    // The dots move, so the cursor is put back before the same digits.
+    let at = i.value.length; for (let k = after; k > 0 && at > 0; at--) if (i.value[at - 1] !== '.') k--;
+    i.setSelectionRange(at, at);
+  };
   b.onclick = () => { const n = digits(i.value); if (n && n < 1e8) i.value = num(n * 1000); i.focus(); };
 }
 async function openForm(e, date) {
@@ -257,11 +263,13 @@ $('ef').onsubmit = async ev => {
     } catch (x) { S = prevState; throw x; }
     E = list; D.thumb ? T.set(e.id, D.thumb) : T.delete(e.id);
     navigator.storage?.persist?.().catch(() => { });
-    shot = null; $('form').close(); view = date.slice(0, 7); if ($('day').open) cur = date; render();
+    shot = null; $('form').close(); view = date.slice(0, 7); if ($('day').open) cur = date; render(); showToday();
     const after = M.spent(onDay(date));
     if (old || e.fixed || date !== now || !l || after <= before) toast(t('saved')); else react(before, after, l, first, e);
   } catch (x) { console.warn(x); $('err').textContent = t('saveErr'); } finally { busy = false; }
 };
+// Late in the month today's square can be under the button at the bottom.
+const showToday = () => $('grid').querySelector('.now')?.scrollIntoView({ block: 'nearest' });
 // What she does after a purchase today.
 function react(before, after, l, first, e) {
   const was = M.mood(before, l.limit), is = M.mood(after, l.limit);
@@ -289,13 +297,14 @@ function openSetup() {
   $('upay').onchange = show; show(); $('setup').showModal(); $('setup').scrollTop = 0;
 }
 $('setup').oncancel = e => e.preventDefault();
+$('setup').onclose = () => { if (!S) $('setup').showModal(); };
 $('uf').onsubmit = async e => {
   e.preventDefault();
   const salary = digits($('usalary').value), savings = digits($('usave').value), payday = +$('upay').value, now = digits($('unow').value), err = k => { $('uerr').textContent = t(k); };
   if (!salary) return err('needSalary'); if (savings >= salary) return err('tooMuch'); if (!$('ufirst').hidden && !now) return err('needNow');
   const s = blank(); Object.assign(s, { salary, savings, payday }); s.cycles = [M.firstCycle(today(), payday, now)]; M.refresh(s, [], today());
   try { await db.write([['meta', 'put', s]]); } catch { return err('saveErr'); }
-  S = s; $('setup').close(); navigator.storage?.persist?.().catch(() => { }); render();
+  S = s; $('setup').close(); navigator.storage?.persist?.().catch(() => { }); render(); showToday();
 };
 const blank = () => ({ id: 'state', salary: 0, savings: 0, payday: 1, bills: [], cycles: [], nospend: {}, praised: null, backupAt: null, auto: false, loud: false, demo: false });
 
@@ -389,8 +398,8 @@ function goodState(s) {
   return s && pos(s.salary) && pos(s.savings) && s.payday >= 1 && s.payday <= 31 && Array.isArray(s.bills) && s.bills.every(b => typeof b.id === 'string' && pos(b.amount) && b.day >= 1 && b.day <= 31)
     && Array.isArray(s.cycles) && s.cycles.length && s.cycles.every(c => isDate(c.start) && isDate(c.end) && c.snaps?.every(n => isDate(n.from) && isDate(n.end) && Number.isFinite(n.free)));
 }
-$('imp').onchange = async ev => {
-  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return; $('berr').textContent = '';
+$('imp').onchange = $('uimp').onchange = async ev => {
+  const f = ev.target.files[0], err = $(ev.target.id === 'uimp' ? 'uerr' : 'berr'); ev.target.value = ''; if (!f) return; err.textContent = '';
   try {
     let state = null; const list = [], thumbs = new Map(), ops = [['entries', 'clear'], ['thumbs', 'clear'], ['photos', 'clear']];
     for await (const line of linesOf(f)) {
@@ -404,7 +413,7 @@ $('imp').onchange = async ev => {
     ops.push(['meta', 'put', state]); await db.write(ops);
     S = state; E = list; T = thumbs; if (M.roll(S, E, today())) await db.write([saveState()]);
     if ($('setup').open) $('setup').close(); $('set').close(); render(); toast(t('restored'));
-  } catch (x) { console.warn(x); $('berr').textContent = t('badFile'); }
+  } catch (x) { console.warn(x); err.textContent = t('badFile'); }
 };
 
 /* ---------- moving around ---------- */
@@ -449,8 +458,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) audio
 words(); await db.open();
 S = await db.get('meta', 'state') || null; E = await db.all('entries'); T = new Map((await db.all('thumbs')).map(x => [x.id, x.data]));
 if (!S && PREVIEW) await seed();
-if (S) await wake();
-else {
+if (S) { await wake(); showToday(); } else {
   openSetup();
   if (IOS && !HOME_APP) { $('ima').innerHTML = face('cheer'); $('install').showModal(); }
 }
