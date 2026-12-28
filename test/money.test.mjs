@@ -9,3 +9,11 @@ test('salary change keeps past',()=>{const s=boot(S(),'2026-12-01');s.salary=20e
 test('paid bill replaces estimate',()=>{const s=boot(S({bills:[{id:'b',amount:4e5,day:13}]}),'2026-12-01');const e=[E('2026-12-13',5e5,{fixed:true,bill:'b',cycle:'2026-12-01'})];M.refresh(s,e,'2026-12-13');a.equal(M.limitOn(s,e,'2026-12-13').left,295e5);s.bills=[];a.equal(M.freeMoney(s,e,s.cycles[0]),295e5)});
 test('payday change',()=>{const s=boot(S(),'2026-12-01');M.changePayday(s,[],10,'2026-12-05');M.refresh(s,[],'2026-12-05');a.equal(s.cycles[0].end,'2026-12-09');a.equal(M.limitOn(s,[],'2026-12-05').days,5);M.changePayday(s,[],7,'2026-12-07');M.refresh(s,[],'2026-12-07');a.equal(s.cycles.length,2);a.equal(M.limitOn(s,[],'2026-12-06').days,4)});
 test('short, results, streak',()=>{const s=boot(S({salary:3.1e6}),'2026-12-01'),e=[E('2026-12-01',50000),E('2026-12-02',4e6)];s.nospend['2026-12-03']=1;a.equal(M.limitOn(s,e,'2026-12-03').short,950000);a.equal(M.dayResult(s,e,'2026-12-01','2026-12-04'),'kept');a.equal(M.dayResult(s,e,'2026-12-02','2026-12-04'),'over');a.equal(M.dayResult(s,e,'2026-12-03','2026-12-04'),'kept');a.equal(M.streak(s,e,'2026-12-03','2026-12-04'),1);a.equal(M.mood(1,0),'over');a.equal(M.mood(0,0),'zero')});
+
+test('things bought before: most often first, latest price, bills left out', () => {
+  const e = (id, date, amount, name, more) => ({ id, date, time: '09:00', at: 0, amount, name, icon: 'drink', ...more });
+  const list = [e('a', '2026-12-01', 40000, 'Cà phê'), e('b', '2026-12-05', 45000, 'cà phê'), e('c', '2026-12-06', 90000, 'Trà sữa'), e('d', '2026-12-07', 3e6, 'Tiền nhà', { fixed: true }),
+    e('p', '2026-12-02', 65000, ''), e('q', '2026-12-08', 70000, '', { like: 'p' }), e('r', '2026-12-08', 65000, ''), e('old', '2026-08-01', 5000, 'Kẹo')];
+  const r = M.regulars(list, id => ['a', 'p', 'q', 'r'].includes(id), '2026-10-01');
+  a.deepEqual(r.map(g => [g.n, g.e.id, g.pic?.id ?? null]), [[2, 'q', 'q'], [2, 'b', 'a'], [1, 'r', 'r'], [1, 'c', null]]);
+});

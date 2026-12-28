@@ -4,6 +4,7 @@ import { FACES, SPOKEN, VOICED, BUBBLES } from './ma.js';
 import * as M from './money.js';
 import * as db from './store.js';
 import { cut, ready as cutter } from './cut.js';
+import { album } from './album.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -92,6 +93,9 @@ function tip() {
   const now = today(), c = M.cycleOf(S, now);
   const bill = c && M.unpaid(S, E, c).map(b => ({ b, d: M.dueDate(c, b) })).filter(x => x.d <= M.shift(now, 3)).sort((a, b) => a.d < b.d ? -1 : 1)[0];
   if (bill) return [t('due')(bill.b.name, dm(bill.d)), t('pay'), () => openPay(bill.b)];
+  // On the last day of a month and the first three of the next: look back at its stickers.
+  const m = +now.slice(8) <= 3 ? moveMonth(now.slice(0, 7), -1) : M.shift(now, 1).endsWith('-01') ? now.slice(0, 7) : null;
+  if (m && S.sheetSeen !== m && stickers(m).length >= 5) return [t('shtip')(+m.slice(5)), t('shgo'), () => openSheet(m)];
   if (!PREVIEW && E.length > 5 && M.daysBetween(S.backupAt || S.cycles[0].start, now) >= 30) return [t('bakTip'), t('bakGo'), () => { openSettings(); $('bak').scrollIntoView(); }];
 }
 function mini(e) {
@@ -118,7 +122,7 @@ function render() {
     const k = `${view}-${String(d).padStart(2, '0')}`, list = onDay(k), sp = M.spent(list), f = fixedSum(list), r = M.dayResult(S, E, k, now), v = sp || f;
     h += `<button class="day${k === now ? ' now' : ''}${r === 'over' ? ' over' : ''}" data-d="${k}"${k > now ? ' disabled' : ''} aria-label="${d}/${mo}${v ? ', ' + vnd(v) : ''}${r === 'kept' ? ' ♥' : ''}"><span class="n">${d}</span>${r === 'kept' ? ICON.heart : ''}<span class="pile">${list.slice(-3).map(mini).join('')}</span><span class="amt${sp ? '' : ' fx'}">${v ? M.short(v) : ''}</span></button>`;
   }
-  $('grid').innerHTML = h;
+  $('grid').innerHTML = h; $('album').hidden = !stickers(view).length;
   if ($('day').open) drawDay(); if ($('stat').open) drawStats(); if ($('set').open) drawSettings();
 }
 
@@ -153,6 +157,38 @@ function drawStats() {
     + rows.map(([k, v]) => `<div class="cat" style="${color(k)}"><div><span><i></i>${t('k')[k]}</span><b>${vnd(v)}</b></div><div class="tr"><span style="width:${v / top1[1] * 100}%"></span></div></div>`).join('');
 }
 
+/* ---------- all stickers of a month in one picture ---------- */
+const stickers = m => inMonth(m).filter(e => !e.fixed).sort((a, b) => a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : a.at - b.at);
+let sheetMonth = null, sheetFile = null, sheetRun = 0;
+async function drawSheet() {
+  const run = ++sheetRun, now = today(), [y, m] = sheetMonth.split('-').map(Number), list = stickers(sheetMonth), css = getComputedStyle(document.documentElement);
+  sheetFile = null; $('share').disabled = true; $('shmsg').hidden = false; $('shmsg').textContent = t('shmake');
+  let kept = 0; for (let d = `${sheetMonth}-01`; d.startsWith(sheetMonth) && d <= now; d = M.shift(d, 1)) if (M.dayResult(S, E, d, now) === 'kept') kept++;
+  try {
+    const blob = await album({
+      title: t('m')(y, m), count: t('shcount')(list.length, kept), say: t('shsay'), app: t('app'), face: FACES.proud,
+      items: list.map(e => ({ picture: async () => T.has(e.id) ? (await db.get('photos', e.id))?.data || T.get(e.id) : null, cut: e.cut, drawing: DRAWINGS[e.icon] || DRAWINGS.other, color: css.getPropertyValue(`--${DRAWINGS[e.icon] ? e.icon : 'other'}`), rot: +e.rot || 0, amount: $('shamt').checked ? M.short(e.amount) : null })),
+    });
+    if (run !== sheetRun) return;
+    sheetFile = new File([blob], `so-sticker-${sheetMonth}.jpg`, { type: 'image/jpeg' });
+    URL.revokeObjectURL($('shimg').src); $('shimg').src = URL.createObjectURL(blob); $('shimg').alt = `${t('m')(y, m)}: ${t('shcount')(list.length, kept)}`;
+    $('shimg').hidden = false; $('shmsg').hidden = true; $('share').disabled = false;
+  } catch (x) { console.warn(x); if (run === sheetRun) { $('shimg').hidden = true; $('shmsg').textContent = t('sherr'); } }
+}
+function openSheet(m) {
+  sheetMonth = m; $('shtitle').textContent = t('m')(...m.split('-').map(Number)); $('shamt').checked = false; $('shimg').hidden = true;
+  $('sheet').showModal(); $('sheet').scrollTop = 0; drawSheet();
+  if (S.sheetSeen !== m) { S.sheetSeen = m; db.write([saveState()]).catch(() => { }); }
+}
+$('album').onclick = () => openSheet(view);
+$('shamt').onchange = drawSheet;
+$('sheet').onclose = () => { sheetRun++; sheetFile = null; render(); };
+$('share').onclick = async () => { try { await giveFile(sheetFile); } catch (x) { if (x.name !== 'AbortError') toast(t('sherr')); } };
+async function giveFile(f) {
+  if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+}
+
 /* ---------- messages ---------- */
 let toastTimer;
 function toast(text, { undo, face: f } = {}) {
@@ -173,6 +209,7 @@ $('nag').onclose = () => audio.pause();
 /* ---------- photo to sticker ---------- */
 let D = null;    // the sticker being written
 let shot = null; // {canvas, run} while a photo is being cut
+let picRun = 0;  // only the picture chosen last may land in the form
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.round(w), height: Math.round(h) });
 const shrink = (c, n, type, q) => { const k = Math.min(1, n / Math.max(c.width, c.height)), o = canvas(Math.max(1, c.width * k), Math.max(1, c.height * k)), g = o.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, o.width, o.height); return o.toDataURL(type, q); };
 
@@ -203,24 +240,40 @@ async function cutAt(x, y) {
   me.busy = false; $('cutmsg').textContent = t(msg); $('cutok').disabled = !D.cut; paintForm();
 }
 async function takePhoto(file) {
-  const url = URL.createObjectURL(file), form = D;
+  const url = URL.createObjectURL(file), run = ++picRun;
   shot = null; $('save').disabled = true;   // no saving until the photo is in
   try {
-    const im = new Image(); im.src = url; await im.decode(); if (form !== D || !$('form').open) return;
+    const im = new Image(); im.src = url; await im.decode(); if (run !== picRun) return;
     const k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight)), c = canvas(im.naturalWidth * k, im.naturalHeight * k), g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
-    shot = { canvas: c }; useSquare(); $('photo').replaceChildren(c); $('err').textContent = '';
+    shot = { canvas: c }; D.like = null; useSquare(); $('photo').replaceChildren(c); $('err').textContent = '';
     c.onclick = e => { const r = c.getBoundingClientRect(); cutAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); };
     cutAt(.5, .5);
-  } catch { if (form === D) { $('err').textContent = t('badPic'); paintForm(); } } finally { URL.revokeObjectURL(url); }
+  } catch { if (run === picRun) { $('err').textContent = t('badPic'); paintForm(); } } finally { URL.revokeObjectURL(url); }
 }
 for (const id of ['cam', 'gal']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) takePhoto(f); };
 $('square').onclick = () => { useSquare(); shot = null; paintForm(); };
 $('cutok').onclick = () => { shot = null; paintForm(); };
-$('nopic').onclick = () => { D.photo = D.thumb = null; D.cut = false; shot = null; paintForm(); };
+$('nopic').onclick = () => { D.photo = D.thumb = D.like = null; D.cut = false; shot = null; paintForm(); };
 $('icons').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { D.icon = b.dataset.k; paintForm(); } };
 
 /* ---------- add and edit ---------- */
+// Things bought before: one tap fills in the sticker, the name and the price.
+let regular = [];
+function paintRegulars() {
+  regular = M.regulars(E, id => T.has(id), M.shift(today(), -90)); $('re').hidden = !!D.id || !regular.length;
+  $('relist').innerHTML = regular.map(({ e, pic }, i) => `<button type="button" data-i="${i}" style="${color(e.icon)}">${mini(pic || e)}<span class="nm">${esc(e.name || t('k')[e.icon])}</span><b>${M.short(e.amount)}</b></button>`).join('');
+  $('relist').scrollLeft = 0;
+}
+$('relist').onclick = async ev => {
+  const b = ev.target.closest('[data-i]'); if (!b) return;
+  const { e, pic } = regular[b.dataset.i], run = ++picRun;
+  shot = null; $('save').disabled = true;
+  Object.assign(D, { icon: e.icon, thumb: pic ? T.get(pic.id) : null, photo: null, cut: !!pic?.cut, like: pic ? pic.like || pic.id : null, dupOk: false });
+  $('amount').value = num(e.amount); $('name').value = e.name; $('err').textContent = '';
+  const photo = pic && (await db.get('photos', pic.id).catch(() => null))?.data; if (run !== picRun) return;
+  D.photo = photo || null; paintForm();
+};
 for (const b of document.querySelectorAll('.money button')) {
   const i = b.previousElementSibling;
   i.oninput = () => {
@@ -234,11 +287,11 @@ for (const b of document.querySelectorAll('.money button')) {
 async function openForm(e, date) {
   D = e ? { ...e, thumb: T.get(e.id) || null, photo: T.has(e.id) ? (await db.get('photos', e.id))?.data : null }
     : { id: null, icon: 'food', thumb: null, photo: null, cut: false, amount: 0, name: '', date: date || null, time: null };
-  shot = null;
+  shot = null; picRun++;
   $('ftitle').textContent = t(e ? 'fedit' : 'fnew'); $('amount').value = D.amount ? num(D.amount) : ''; $('name').value = D.name;
   $('date').max = today(); $('date').value = D.date || today(); $('time').value = D.time || clock();
   $('del').hidden = !e; $('err').textContent = '';
-  paintForm(); $('form').showModal(); $('form').scrollTop = 0;
+  paintRegulars(); paintForm(); $('form').showModal(); $('form').scrollTop = 0;
 }
 // The date and time stay "now" until she changes them, even if the form was left open for a while.
 $('date').onchange = () => D.date = $('date').value || null;
@@ -256,6 +309,7 @@ $('ef').onsubmit = async ev => {
   try {
     const old = E.find(e => e.id === D.id), l = limit(date), before = M.spent(onDay(date)), first = !onDay(date).some(e => !e.fixed);
     const e = { ...(old || {}), id: D.id || uid(), date, time, amount, name, icon: D.icon, cut: !!D.cut, rot: D.rot ?? Math.round(Math.random() * 10 - 5), at: D.at || Date.now() };
+    if (D.like) e.like = D.like; else delete e.like;   // the first entry with this photo
     const prevState = structuredClone(S), list = [...E.filter(x => x.id !== e.id), e];
     M.refresh(S, list, now);
     try {
@@ -376,8 +430,7 @@ function resetBackup() { file = null; $('exp').textContent = t('exp'); $('exp').
 $('exp').onclick = async () => {
   try {
     if (file) {
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
-      else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }
+      await giveFile(file);
       S.backupAt = today(); await db.write([saveState()]); resetBackup(); render(); return;
     }
     $('exp').disabled = true; $('exp').textContent = t('making');
@@ -426,7 +479,7 @@ $('dprev').onclick = () => { cur = M.shift(cur, -1); drawDay(); }; $('dnext').on
 $('dbody').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openForm(E.find(x => x.id === b.dataset.id)); };
 $('add').onclick = () => openForm(); $('dadd').onclick = () => openForm(null, cur === today() ? null : cur);
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => $(b.dataset.close).close();
-$('form').onclose = () => { shot = null; $('photo').replaceChildren(); };
+$('form').onclose = () => { shot = null; picRun++; $('photo').replaceChildren(); };
 $('form').onclick = e => { if (e.target === $('form') && e.clientY < $('form').getBoundingClientRect().top) $('form').close(); };
 $('set').onclick = e => { if (e.target === $('set') && e.clientY < $('set').getBoundingClientRect().top) $('set').close(); };
 

@@ -2,6 +2,7 @@ export const WORDS = {
 vi: {
   app: 'Sổ sticker chi tiêu', add: 'Dán sticker mới', back: 'Về lịch', cam: 'Chụp ảnh', gal: 'Chọn từ thư viện', nopic: 'Không dùng ảnh',
   amount: 'Số tiền (₫)', kind: 'Hạng mục', name: 'Tên món (không bắt buộc)', date: 'Ngày', time: 'Giờ', save: 'Lưu', del: 'Xóa sticker này', undo: 'Hoàn tác',
+  re: 'Dán lại món cũ', album: 'Gom sticker cả tháng', shamt: 'Hiện số tiền trên ảnh', share: 'Lưu hoặc chia sẻ ảnh', shmake: 'Đang dán sticker…', sherr: 'Không tạo được ảnh. Thử lại nghen.', shcount: (n, h) => `${n} sticker${h ? `, ${h} ngày giữ được hạn mức` : ''}`, shsay: 'Coi nè, cả tháng của con nằm hết ở đây đó!', shtip: m => `Coi lại sticker tháng ${m} nghen con`, shgo: 'Xem',
   fnew: 'Sticker mới', fedit: 'Sửa sticker', needAmt: 'Con chưa nhập số tiền.', badPic: 'Không mở được ảnh này. Thử ảnh khác nghen.', saveErr: 'Chưa lưu được. Bộ nhớ có thể đã đầy.',
   dup: t => `Món này vừa ghi lúc ${t} rồi. Nếu mua thêm thiệt thì bấm Lưu lần nữa.`,
   cutLoad: 'Đang chuẩn bị kéo cắt… Lần đầu hơi lâu một chút.', cutting: 'Đang cắt…', cutDone: 'Chưa đúng món? Chạm vào món đó trên ảnh.', cutNone: 'Không thấy món nào ở đó. Chạm chỗ khác thử nghen.', cutErr: 'Không cắt được. Con dùng ảnh vuông nghen.', square: 'Dùng ảnh vuông', cutok: 'Dùng hình này',
@@ -28,6 +29,7 @@ vi: {
 ko: {
   app: '스티커 용돈 기입장', add: '새 스티커 붙이기', back: '달력으로', cam: '사진 찍기', gal: '앨범에서 고르기', nopic: '사진 없이 쓰기',
   amount: '금액 (₫)', kind: '항목', name: '이름 (안 써도 됨)', date: '날짜', time: '시각', save: '저장', del: '이 스티커 삭제', undo: '되돌리기',
+  re: '전에 산 것 다시 붙이기', album: '한 달 스티커 모아 보기', shamt: '이미지에 금액도 보이기', share: '이미지 저장하거나 공유하기', shmake: '스티커를 붙이는 중…', sherr: '이미지를 만들지 못했어요. 다시 해 보세요.', shcount: (n, h) => `스티커 ${n}개${h ? `, 한도 지킨 날 ${h}일` : ''}`, shsay: '이것 봐, 네 한 달이 여기 다 있네!', shtip: m => `${m}월 스티커를 모아 볼까요?`, shgo: '보기',
   fnew: '새 스티커', fedit: '스티커 고치기', needAmt: '금액을 아직 안 썼어요.', badPic: '이 사진은 열 수 없어요. 다른 사진으로 해 보세요.', saveErr: '저장하지 못했어요. 저장 공간이 찼을 수 있어요.',
   dup: t => `${t}에 똑같이 적은 기록이 있어요. 정말 또 샀다면 저장을 한 번 더 누르세요.`,
   cutLoad: '오리기를 준비하고 있어요… 처음에는 조금 걸려요.', cutting: '오리는 중…', cutDone: '다른 물건이 잘렸나요? 사진에서 원하는 물건을 누르세요.', cutNone: '거기서는 물건을 못 찾았어요. 다른 곳을 눌러 보세요.', cutErr: '오리지 못했어요. 네모 사진으로 써 주세요.', square: '네모 사진으로', cutok: '이대로 쓰기',

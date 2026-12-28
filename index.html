@@ -28,6 +28,7 @@
     <p class="sum" id="msum"></p>
     <div class="grid" id="wds"></div>
     <div class="grid" id="grid"></div>
+    <button class="btn w" id="album" data-t="album"></button>
   </section>
 </main>
 <div class="fab"><button class="big" id="add" data-t="add"></button></div>
@@ -46,8 +47,17 @@
   <button class="big w" data-close="stat" data-t="back"></button>
 </dialog>
 
+<dialog id="sheet" class="page">
+  <div class="bar"><h2 id="shtitle"></h2><button class="ic" data-close="sheet"></button></div>
+  <div class="paper"><p id="shmsg" role="status"></p><img id="shimg" alt="" hidden></div>
+  <label class="chk"><input type="checkbox" id="shamt"><span data-t="shamt"></span></label>
+  <button class="big" id="share" data-t="share"></button>
+  <button class="big w" data-close="sheet" data-t="back"></button>
+</dialog>
+
 <dialog id="form" class="sheet"><form id="ef" novalidate>
   <div class="bar"><h2 id="ftitle"></h2><button type="button" class="ic" data-close="form"></button></div>
+  <div id="re" hidden><div class="lab" data-t="re"></div><div class="re" id="relist"></div></div>
   <div class="shot"><div class="prev" id="prevw"></div><div class="pick">
     <input class="sr" type="file" id="cam" accept="image/*" capture="environment"><label class="btn" for="cam" data-t="cam"></label>
     <input class="sr" type="file" id="gal" accept="image/*"><label class="btn w" for="gal" data-t="gal"></label>

@@ -76,3 +76,16 @@ export function dayResult(s, entries, date, today) {
   return sum > l.limit ? 'over' : date < today ? 'kept' : null;
 }
 export function streak(s, entries, date, today) { let n = 0; while (dayResult(s, entries, date, today) === 'kept') { n++; date = shift(date, -1); } return n; }
+/** Things bought before, most often first: one entry for each, the latest. hasPic(id) tells if it has a photo sticker. */
+export function regulars(entries, hasPic, from, max = 10) {
+  const groups = new Map();
+  for (const e of entries) {
+    if (e.fixed || e.date < from) continue;
+    // Without a name, a photo is one thing (also when it was used again), and a drawing is one thing for each price.
+    const key = JSON.stringify(e.name ? [e.icon, e.name.toLowerCase()] : hasPic(e.id) ? [0, e.like || e.id] : [e.icon, e.amount, 0]);
+    const g = groups.get(key) || { n: 0, e: null, pic: null }, later = (a, b) => !b || a.date + a.time > b.date + b.time || (a.date + a.time === b.date + b.time && a.at > b.at);
+    g.n++; if (later(e, g.e)) g.e = e; if (hasPic(e.id) && later(e, g.pic)) g.pic = e; groups.set(key, g);
+  }
+  const when = g => g.e.date + g.e.time;
+  return [...groups.values()].sort((a, b) => b.n - a.n || (when(a) < when(b) ? 1 : -1)).slice(0, max);
+}
