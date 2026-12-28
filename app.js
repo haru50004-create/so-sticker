@@ -1,0 +1,457 @@
+import { WORDS } from './words.js';
+import { DRAWINGS } from './icons.js';
+import { FACES, SPOKEN, VOICED, BUBBLES } from './ma.js';
+import * as M from './money.js';
+import * as db from './store.js';
+import { cut, ready as cutter } from './cut.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const PREVIEW = self !== top;                       // shown inside another page: starts with sample data
+const HOME_APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const KINDS = ['food', 'drink', 'shop', 'wear', 'beauty', 'ride', 'fun', 'gift', 'other'];
+const { vnd, num, digits } = M;
+const today = () => M.iso(new Date());
+const clock = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* ---------- words ---------- */
+let lang = 'vi';   // Korean only after choosing it in the settings
+try { lang = localStorage.getItem('so-lang') || lang; } catch { }
+const t = k => WORDS[lang][k];
+const L = pair => pair[lang === 'ko' ? 1 : 0];
+const dm = s => { const d = M.parse(s); return t('dm')(d.getDate(), d.getMonth() + 1); };
+const dayName = n => n === 31 ? t('last31') : t('dayN')(n);
+
+/* ---------- small drawings ---------- */
+const stroke = (d, w = 2.4) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  prev: stroke('<path d="M15 5l-7 7 7 7"/>', 3), next: stroke('<path d="M9 5l7 7-7 7"/>', 3), close: stroke('<path d="M6 6l12 12M18 6L6 18"/>', 3),
+  gear: stroke('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>'),
+  stats: stroke('<path d="M5 20V11M12 20V4M19 20v-6"/>', 4), clock: stroke('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 2.6),
+  sound: stroke('<path d="M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 010 6M19 6.500a8 8 0 010 11"/>'),
+  heart: '<svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#d93a62"/><path d="M12 18c-9-6-5-11-2.500-11 1.500 0 2.500 1.500 2.500 2 0-.5 1-2 2.500-2C17 7 21 12 12 18z" fill="#fff"/></svg>',
+};
+const draw1 = k => `<svg viewBox="0 0 64 64" aria-hidden="true">${DRAWINGS[k] || DRAWINGS.other}</svg>`;
+const color = k => `--c:var(--${DRAWINGS[k] ? k : 'other'})`;
+const face = f => `<img src="${FACES[f]}" alt="">`;
+
+/* ---------- voice ---------- */
+const audio = new Audio();
+let S = null;       // everything except the entries: money, cycles, settings
+let E = [];         // all entries, without pictures
+let T = new Map();  // small pictures by entry id
+function speak(id) {
+  // "ambient" follows the iPhone's silent switch, "playback" does not.
+  try { if (navigator.audioSession) navigator.audioSession.type = S.loud ? 'playback' : 'ambient'; } catch { }
+  audio.src = `voice/${id}.mp3`; audio.play().catch(() => { });
+}
+// iPhone lets a sound start only from a tap, so the first tap readies the player for later.
+if (IOS) addEventListener('click', () => { if (!audio.src && S?.auto) { audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; audio.play().catch(() => { }); } }, { once: true, capture: true });
+function pick(kind, days) {
+  const n = kind === 'streak' ? (days === 3 ? 0 : 1 + days % 2) : Math.floor(Math.random() * 3);
+  return { id: VOICED.includes(kind) ? `${kind}-${n + 1}` : null, face: SPOKEN[kind].face, text: L(SPOKEN[kind].lines[n]) };
+}
+
+/* ---------- the home page ---------- */
+let view = today().slice(0, 7), cur = null, statMonth = null, homeLine = null;
+const onDay = d => E.filter(e => e.date === d).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : a.at - b.at);
+const inMonth = m => E.filter(e => e.date.startsWith(m));
+const fixedSum = l => l.reduce((a, e) => a + (e.fixed ? e.amount : 0), 0);
+const limit = d => M.limitOn(S, E, d);
+const saveState = () => ['meta', 'put', S];
+
+function words() {
+  document.documentElement.lang = lang; document.title = t('app');
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
+  for (const id of ['prev', 'dprev', 'sprev']) { $(id).innerHTML = ICON.prev; $(id).ariaLabel = t('prev'); }
+  for (const id of ['next', 'dnext', 'snext']) { $(id).innerHTML = ICON.next; $(id).ariaLabel = t('next'); }
+  for (const b of document.querySelectorAll('.ic[data-close]')) { b.innerHTML = ICON.close; b.ariaLabel = t('close'); }
+  $('gear').innerHTML = ICON.gear; $('gear').ariaLabel = t('settings'); $('stats').innerHTML = ICON.stats; $('stats').ariaLabel = t('stats');
+  $('hear').innerHTML = ICON.sound + esc(t('hear')); $('ma').ariaLabel = t('hear');
+  $('wds').innerHTML = t('wd').map(w => `<div class="wd">${w}</div>`).join('');
+  for (const s of document.querySelectorAll('.payday')) { const v = s.value; s.innerHTML = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${dayName(i + 1)}</option>`).join(''); s.value = v || 1; }
+}
+
+// What she says on the home page, and which recorded line a tap plays.
+function bubble() {
+  const now = today(), l = limit(now), list = onDay(now).filter(e => !e.fixed), sum = M.spent(list);
+  if (!l) return { ...BUBBLES.empty, text: '' };
+  const say = (k, kind) => ({ face: BUBBLES[k].face, kind, text: L(BUBBLES[k].text).replace('{r}', vnd(Math.max(0, l.limit - sum))).replace('{o}', vnd(k === 'broke' ? l.short : sum - l.limit)) });
+  const mood = M.mood(sum, l.limit);
+  if (mood !== 'zero') return mood === 'good' ? say('good', 'first') : say(mood, mood);
+  if (S.nospend[now]) return say('none', 'kept');
+  if (l.short) return say('broke');
+  if (new Date().getHours() >= 19) return say('sleepy');
+  const y = M.shift(now, -1), r = M.dayResult(S, E, y, now);
+  if (r === 'over') { if (homeLine?.day !== now) homeLine = { day: now, n: Math.floor(Math.random() * 3) }; const x = SPOKEN.comfort; return { face: x.face, id: `comfort-${homeLine.n + 1}`, text: L(x.lines[homeLine.n]) }; }
+  return say('hello', r === 'kept' ? 'kept' : 'first');
+}
+function tip() {
+  const now = today(), c = M.cycleOf(S, now);
+  const bill = c && M.unpaid(S, E, c).map(b => ({ b, d: M.dueDate(c, b) })).filter(x => x.d <= M.shift(now, 3)).sort((a, b) => a.d < b.d ? -1 : 1)[0];
+  if (bill) return [t('due')(bill.b.name, dm(bill.d)), t('pay'), () => openPay(bill.b)];
+  if (!PREVIEW && E.length > 5 && M.daysBetween(S.backupAt || S.cycles[0].start, now) >= 30) return [t('bakTip'), t('bakGo'), () => { openSettings(); $('bak').scrollIntoView(); }];
+}
+function mini(e) {
+  const p = T.get(e.id);
+  return `<span class="mini${p ? e.cut ? ' cut' : ' sq' : ''}" style="${color(e.icon)};--r:${+e.rot || 0}deg">${p ? `<img src="${esc(p)}" alt="">` : draw1(e.icon)}</span>`;
+}
+function render() {
+  if (!S) return;
+  const now = today(), l = limit(now), sum = M.spent(onDay(now)), b = bubble();
+  $('ma').innerHTML = face(b.face); $('say').textContent = b.text;
+  $('ma').onclick = () => { if (b.id) return speak(b.id); if (!b.kind) return; const p = pick(b.kind); $('say').textContent = p.text; if (p.id) speak(p.id); };
+  const lim = l?.limit ?? 0, m = M.mood(sum, lim);
+  $('meter').innerHTML = `<span class="row"><span>${t('today')} <b>${vnd(sum)}</b></span><span class="s">${t('of')} ${vnd(lim)}</span></span><span class="track"><i class="${m}" style="width:${lim ? Math.min(100, sum / lim * 100) : sum ? 100 : 0}%"></i></span>`;
+  $('sample').hidden = !S.demo; $('nosave').hidden = db.saves();
+  const tp = tip(); $('tip').hidden = !tp;
+  if (tp) { $('tip').firstElementChild.textContent = tp[0]; $('tip').lastElementChild.textContent = tp[1]; $('tip').lastElementChild.onclick = tp[2]; }
+
+  const [y, mo] = view.split('-').map(Number), month = inMonth(view), fx = fixedSum(month);
+  $('mon').textContent = t('m')(y, mo);
+  $('msum').textContent = `${view === now.slice(0, 7) ? t('month') : t('m')(y, mo)}: ${vnd(M.spent(month) + fx)}${fx ? ` (${t('mfx')} ${vnd(fx)})` : ''}`;
+  $('next').style.visibility = view >= now.slice(0, 7) ? 'hidden' : '';
+  let h = '<i></i>'.repeat((new Date(y, mo - 1, 1).getDay() + 6) % 7);
+  for (let d = 1, n = new Date(y, mo, 0).getDate(); d <= n; d++) {
+    const k = `${view}-${String(d).padStart(2, '0')}`, list = onDay(k), sp = M.spent(list), f = fixedSum(list), r = M.dayResult(S, E, k, now), v = sp || f;
+    h += `<button class="day${k === now ? ' now' : ''}${r === 'over' ? ' over' : ''}" data-d="${k}"${k > now ? ' disabled' : ''} aria-label="${d}/${mo}${v ? ', ' + vnd(v) : ''}${r === 'kept' ? ' ♥' : ''}"><span class="n">${d}</span>${r === 'kept' ? ICON.heart : ''}<span class="pile">${list.slice(-3).map(mini).join('')}</span><span class="amt${sp ? '' : ' fx'}">${v ? M.short(v) : ''}</span></button>`;
+  }
+  $('grid').innerHTML = h;
+  if ($('day').open) drawDay(); if ($('stat').open) drawStats(); if ($('set').open) drawSettings();
+}
+
+/* ---------- one day, in order of time ---------- */
+let dayRun = 0;
+async function drawDay() {
+  const run = ++dayRun, now = today(), list = onDay(cur), d = M.parse(cur), sum = M.spent(list), f = fixedSum(list), l = limit(cur), big = new Map();
+  for (const e of list) if (T.has(e.id)) big.set(e.id, (await db.get('photos', e.id))?.data || T.get(e.id));
+  if (run !== dayRun) return;
+  $('dt').textContent = t('d')(t('wdl')[d.getDay()], d.getDate(), d.getMonth() + 1);
+  $('dnext').style.visibility = cur >= now ? 'hidden' : '';
+  const over = l && sum > l.limit;
+  $('dbody').innerHTML = `<div class="tot"><div class="m"><span class="hand">${t('total')}</span><span class="${over ? 'bad' : ''}">${vnd(sum)}</span></div>
+    <div class="s">${l ? `<span>${t('lim')} ${vnd(l.limit)}</span><span class="${over ? 'bad' : ''}">${over ? t('over') : t('left')} ${vnd(Math.abs(l.limit - sum))}</span>` : `<span>${t('nolimit')}</span>`}</div>${f ? `<div class="s"><span>${t('fx')}</span><span>${vnd(f)}</span></div>` : ''}</div>`
+    + (list.length ? `<div class="line">${list.map(e => `<button class="it" data-id="${esc(e.id)}" style="${color(e.icon)};--r:${+e.rot || 0}deg"><span class="dot"></span><span class="card"><span class="pic${big.has(e.id) && !e.cut ? ' sq' : ''}">${big.has(e.id) ? `<img src="${esc(big.get(e.id))}" alt="">` : draw1(e.icon)}</span><span class="inf"><span class="tm">${ICON.clock}${esc(e.time)}</span><span class="nm hand">${esc(e.name || t('k')[e.icon] || '')}${e.fixed || e.name ? `<small>${e.fixed ? t('fx') : t('k')[e.icon]}</small>` : ''}</span><span class="tag">${num(e.amount)}</span></span></span></button>`).join('')}</div>`
+      : `<div class="empty"><img src="${FACES[S.nospend[cur] ? 'proud' : 'sleepy']}" alt=""><p class="hand">${S.nospend[cur] ? t('noneOn') : t('noitems')}</p></div>`);
+  $('dnone').hidden = list.some(e => !e.fixed) || S.nospend[cur] || !l;
+}
+$('dnone').onclick = async () => {
+  S.nospend[cur] = true; await db.write([saveState()]); render(); toast(t('noneOn'), { face: 'proud' });
+};
+
+/* ---------- statistics ---------- */
+function drawStats() {
+  const [y, m] = statMonth.split('-').map(Number), list = inMonth(statMonth), sums = {}, now = today().slice(0, 7);
+  for (const e of list) if (!e.fixed) sums[e.icon] = (sums[e.icon] || 0) + e.amount;
+  const rows = Object.entries(sums).sort((a, b) => b[1] - a[1]), f = fixedSum(list), top1 = rows[0];
+  const b = BUBBLES[!top1 ? 'empty' : statMonth === now ? 'top' : 'topPast'];
+  $('st').textContent = t('where')(m); $('snext').style.visibility = statMonth >= now ? 'hidden' : '';
+  $('sbody').innerHTML = `<div class="hi"><div class="ma">${face(b.face)}</div><p class="bub">${esc(L(b.text).replace('{c}', top1 ? t('k')[top1[0]].toLowerCase() : ''))}</p></div>`
+    + `<div class="tot"><div class="m"><span>${t('spentAll')}</span><span>${vnd(M.spent(list))}</span></div>${f ? `<div class="s"><span>${t('paidAll')}</span><span>${vnd(f)}</span></div>` : ''}</div>`
+    + rows.map(([k, v]) => `<div class="cat" style="${color(k)}"><div><span><i></i>${t('k')[k]}</span><b>${vnd(v)}</b></div><div class="tr"><span style="width:${v / top1[1] * 100}%"></span></div></div>`).join('');
+}
+
+/* ---------- messages ---------- */
+let toastTimer;
+function toast(text, { undo, face: f } = {}) {
+  const x = $('toast'), [img, span, btn] = x.children;
+  img.hidden = !f; if (f) img.src = FACES[f]; span.textContent = text; btn.hidden = !undo;
+  btn.onclick = async () => { x.hidden = true; await undo(); render(); };
+  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(x); x.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => x.hidden = true, undo ? 7000 : f ? 4200 : 2200);
+}
+function popup(p, good, extra = '') {
+  $('nma').innerHTML = face(p.face); $('nsay').textContent = p.text; $('nsum').textContent = extra;
+  $('nag').className = good ? 'good' : 'shake'; $('nok').className = good ? 'big p' : 'big y'; $('nok').textContent = t(good ? 'thanks' : 'sorry');
+  $('hear').hidden = !p.id; $('hear').onclick = () => speak(p.id); $('nag').showModal(); $('nok').focus();
+}
+$('nok').onclick = () => $('nag').close();
+$('nag').onclose = () => audio.pause();
+
+/* ---------- photo to sticker ---------- */
+let D = null;    // the sticker being written
+let shot = null; // {canvas, run} while a photo is being cut
+const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.round(w), height: Math.round(h) });
+const shrink = (c, n, type, q) => { const k = Math.min(1, n / Math.max(c.width, c.height)), o = canvas(Math.max(1, c.width * k), Math.max(1, c.height * k)), g = o.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, o.width, o.height); return o.toDataURL(type, q); };
+
+function paintForm() {
+  const p = D.photo || D.thumb;
+  $('prevw').innerHTML = `<span class="pic${p && !D.cut ? ' sq' : ''}">${p ? `<img src="${esc(p)}" alt="">` : draw1(D.icon)}</span>`;
+  $('nopic').hidden = !p; $('cutbox').hidden = !shot; $('save').disabled = !!shot?.busy;
+  $('icons').innerHTML = (KINDS.includes(D.icon) ? KINDS : [D.icon, ...KINDS]).map(k => `<button type="button" data-k="${k}" aria-pressed="${k === D.icon}"><span style="${color(k)}">${draw1(k)}</span>${t('k')[k]}</button>`).join('');
+}
+function useSquare() {
+  const c = shot.canvas, s = Math.min(c.width, c.height), o = canvas(Math.min(s, 480), Math.min(s, 480)), g = o.getContext('2d');
+  g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, (c.width - s) / 2, (c.height - s) / 2, s, s, 0, 0, o.width, o.height);
+  Object.assign(D, { photo: shrink(o, 480, 'image/jpeg', .82), thumb: shrink(o, 96, 'image/jpeg', .8), cut: false });
+}
+async function cutAt(x, y) {
+  const me = shot; if (!me || me.busy) return;
+  me.busy = true; me.dot?.remove(); me.dot = Object.assign(document.createElement('i')); me.dot.style.cssText = `left:${x * 100}%;top:${y * 100}%`; $('photo').append(me.dot);
+  $('cutmsg').textContent = t('cutLoad'); paintForm();
+  let msg = 'cutErr';
+  try {
+    await cutter(); if (shot !== me) return;
+    $('cutmsg').textContent = t('cutting'); await new Promise(r => setTimeout(r, 30));
+    const c = await cut(me.canvas, x, y); if (shot !== me) return;
+    if (c) Object.assign(D, { photo: c.toDataURL('image/png'), thumb: shrink(c, 96, 'image/png'), cut: true });
+    msg = c ? 'cutDone' : 'cutNone';
+  } catch (e) { console.warn('cut failed', e); }
+  if (shot !== me) return;
+  me.busy = false; $('cutmsg').textContent = t(msg); $('cutok').disabled = !D.cut; paintForm();
+}
+async function takePhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight)), c = canvas(im.naturalWidth * k, im.naturalHeight * k), g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    shot = { canvas: c }; useSquare(); $('photo').replaceChildren(c); $('err').textContent = '';
+    c.onclick = e => { const r = c.getBoundingClientRect(); cutAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); };
+    cutAt(.5, .5);
+  } catch { $('err').textContent = t('badPic'); } finally { URL.revokeObjectURL(url); }
+}
+for (const id of ['cam', 'gal']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) takePhoto(f); };
+$('square').onclick = () => { useSquare(); shot = null; paintForm(); };
+$('cutok').onclick = () => { shot = null; paintForm(); };
+$('nopic').onclick = () => { D.photo = D.thumb = null; D.cut = false; shot = null; paintForm(); };
+$('icons').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { D.icon = b.dataset.k; paintForm(); } };
+
+/* ---------- add and edit ---------- */
+for (const b of document.querySelectorAll('.money button')) {
+  const i = b.previousElementSibling;
+  i.oninput = () => { const n = digits(i.value); i.value = n ? num(n) : ''; };
+  b.onclick = () => { const n = digits(i.value); if (n && n < 1e8) i.value = num(n * 1000); i.focus(); };
+}
+async function openForm(e, date) {
+  D = e ? { ...e, thumb: T.get(e.id) || null, photo: T.has(e.id) ? (await db.get('photos', e.id))?.data : null }
+    : { id: null, icon: 'food', thumb: null, photo: null, cut: false, amount: 0, name: '', date: date || null, time: null };
+  shot = null;
+  $('ftitle').textContent = t(e ? 'fedit' : 'fnew'); $('amount').value = D.amount ? num(D.amount) : ''; $('name').value = D.name;
+  $('date').max = today(); $('date').value = D.date || today(); $('time').value = D.time || clock();
+  $('del').hidden = !e; $('err').textContent = '';
+  paintForm(); $('form').showModal(); $('form').scrollTop = 0;
+}
+// The date and time stay "now" until she changes them, even if the form was left open for a while.
+$('date').onchange = () => D.date = $('date').value || null;
+$('time').onchange = () => D.time = $('time').value || null;
+let busy = false;
+$('ef').onsubmit = async ev => {
+  ev.preventDefault(); if (busy || shot?.busy) return;
+  const amount = digits($('amount').value); if (!amount) { $('err').textContent = t('needAmt'); $('amount').focus(); return; }
+  const now = today(), date = D.date && D.date <= now ? D.date : now, time = D.time || clock(), name = $('name').value.trim();
+  if (!D.id && !D.dupOk) {
+    const same = E.find(e => e.date === date && e.amount === amount && e.icon === D.icon && e.name === name && Date.now() - e.at < 5 * 6e4);
+    if (same) { D.dupOk = true; $('err').textContent = t('dup')(same.time); $('err').scrollIntoView({ block: 'center' }); return; }
+  }
+  busy = true;
+  try {
+    const old = E.find(e => e.id === D.id), l = limit(date), before = M.spent(onDay(date)), first = !onDay(date).some(e => !e.fixed);
+    const e = { ...(old || {}), id: D.id || uid(), date, time, amount, name, icon: D.icon, cut: !!D.cut, rot: D.rot ?? Math.round(Math.random() * 10 - 5), at: D.at || Date.now() };
+    const prevState = structuredClone(S), list = [...E.filter(x => x.id !== e.id), e];
+    M.refresh(S, list, now);
+    try {
+      await db.write([['entries', 'put', e], saveState(), ...(D.thumb ? [['thumbs', 'put', { id: e.id, data: D.thumb }], ['photos', 'put', { id: e.id, data: D.photo || D.thumb }]] : [['thumbs', 'delete', e.id], ['photos', 'delete', e.id]])]);
+    } catch (x) { S = prevState; throw x; }
+    E = list; D.thumb ? T.set(e.id, D.thumb) : T.delete(e.id);
+    navigator.storage?.persist?.().catch(() => { });
+    shot = null; $('form').close(); view = date.slice(0, 7); if ($('day').open) cur = date; render();
+    const after = M.spent(onDay(date));
+    if (old || e.fixed || date !== now || !l || after <= before) toast(t('saved')); else react(before, after, l, first, e);
+  } catch (x) { console.warn(x); $('err').textContent = t('saveErr'); } finally { busy = false; }
+};
+// What she does after a purchase today.
+function react(before, after, l, first, e) {
+  const was = M.mood(before, l.limit), is = M.mood(after, l.limit);
+  let p;
+  if (is === 'over') { p = pick(was === 'over' ? 'again' : 'over'); popup(p, false, `${t('over')} ${vnd(after - l.limit)}`); }
+  else if (is === 'warn' && was !== 'warn') { p = pick('warn'); popup(p, false, `${t('left')} ${vnd(l.limit - after)}`); }
+  else {
+    p = is === 'half' && was !== 'half' ? pick('half') : first ? pick('first') : null;
+    toast(p ? p.text : t('saved'), p ? { face: e.icon === 'food' && p.face === 'normal' ? 'eat' : p.face } : {});
+  }
+  if (p?.id && S.auto) speak(p.id);
+}
+$('del').onclick = async () => {
+  const e = E.find(x => x.id === D.id), photo = await db.get('photos', e.id), thumb = T.get(e.id);
+  E = E.filter(x => x !== e); T.delete(e.id); M.refresh(S, E, today());
+  await db.write([['entries', 'delete', e.id], ['thumbs', 'delete', e.id], ['photos', 'delete', e.id], saveState()]);
+  shot = null; $('form').close(); render();
+  toast(t('deleted'), { undo: async () => { E.push(e); if (thumb) T.set(e.id, thumb); M.refresh(S, E, today()); await db.write([['entries', 'put', e], saveState(), ...(thumb ? [['thumbs', 'put', { id: e.id, data: thumb }]] : []), ...(photo ? [['photos', 'put', photo]] : [])]); } });
+};
+
+/* ---------- first start ---------- */
+function openSetup() {
+  $('uma').innerHTML = face('normal'); $('uerr').textContent = '';
+  const show = () => $('ufirst').hidden = M.isPayday(today(), +$('upay').value);
+  $('upay').onchange = show; show(); $('setup').showModal(); $('setup').scrollTop = 0;
+}
+$('setup').oncancel = e => e.preventDefault();
+$('uf').onsubmit = async e => {
+  e.preventDefault();
+  const salary = digits($('usalary').value), savings = digits($('usave').value), payday = +$('upay').value, now = digits($('unow').value), err = k => { $('uerr').textContent = t(k); };
+  if (!salary) return err('needSalary'); if (savings >= salary) return err('tooMuch'); if (!$('ufirst').hidden && !now) return err('needNow');
+  const s = blank(); Object.assign(s, { salary, savings, payday }); s.cycles = [M.firstCycle(today(), payday, now)]; M.refresh(s, [], today());
+  try { await db.write([['meta', 'put', s]]); } catch { return err('saveErr'); }
+  S = s; $('setup').close(); navigator.storage?.persist?.().catch(() => { }); render();
+};
+const blank = () => ({ id: 'state', salary: 0, savings: 0, payday: 1, bills: [], cycles: [], nospend: {}, praised: null, backupAt: null, auto: false, loud: false, demo: false });
+
+/* ---------- settings ---------- */
+function drawSettings() {
+  const now = today(), l = limit(now), c = M.cycleOf(S, now);
+  $('sum').innerHTML = l ? `<div class="m"><span class="hand">${t('perDay')}</span><span>${vnd(l.limit)}</span></div><div class="s"><span>${l.short ? t('shortBy') : t('freeNow')}</span><span>${vnd(l.short || l.left)}</span></div><div class="s"><span>${t('untilPay')}</span><span>${t('days')(l.days)}</span></div>` : '';
+  $('bills').innerHTML = S.bills.map(b => {
+    const d = c && M.dueDate(c, b), done = c && M.paidEntry(E, c, b);
+    return `<div class="brow"><button type="button" data-b="${esc(b.id)}">${esc(b.name)}: ${vnd(b.amount)}<small>${t('every')(b.day)}</small></button>${done ? `<span class="ok">✓ ${t('paidOk')}</span>` : d ? `<button type="button" class="do" data-p="${esc(b.id)}">${t('pay')}</button>` : `<span class="ok">${t('skip')}</span>`}</div>`;
+  }).join('');
+  $('bakh').textContent = t('backuph') + (S.backupAt ? ' ' + t('last')(dm(S.backupAt)) : '');
+}
+function openSettings() {
+  const c = M.cycleOf(S, today());
+  $('salary').value = num(S.salary); $('savings').value = S.savings ? num(S.savings) : ''; $('payday').value = S.payday;
+  $('firstbox').hidden = c?.first == null; if (c?.first != null) { $('firstl').textContent = t('first')(dm(c.start)); $('first').value = num(c.first); }
+  $('auto').checked = S.auto; $('loud').checked = S.loud; $('lang').value = lang; $('serr').textContent = $('berr').textContent = '';
+  $('bak').hidden = PREVIEW; resetBackup(); drawSettings(); $('set').showModal(); $('set').scrollTop = 0;
+}
+$('gear').onclick = $('meter').onclick = openSettings;
+$('sf').onsubmit = async e => {
+  e.preventDefault();
+  const salary = digits($('salary').value), savings = digits($('savings').value), err = k => { $('serr').textContent = t(k); };
+  if (!salary) return err('needSalary'); if (savings >= salary) return err('tooMuch');
+  const old = structuredClone(S), now = today(), c = M.cycleOf(S, now);
+  Object.assign(S, { salary, savings }); if (c?.first != null) c.first = digits($('first').value);
+  if (+$('payday').value !== S.payday) M.changePayday(S, E, +$('payday').value, now);
+  M.refresh(S, E, now);
+  try { await db.write([saveState()]); } catch { S = old; return err('saveErr'); }
+  $('set').close(); render(); toast(t('saved'));
+};
+for (const k of ['auto', 'loud']) $(k).onchange = () => { S[k] = $(k).checked; db.write([saveState()]).catch(() => { }); };
+function setLang(l) { lang = l; try { localStorage.setItem('so-lang', l); } catch { } words(); if (S) render(); }
+$('lang').onchange = () => setLang($('lang').value);
+
+/* ---------- monthly bills ---------- */
+let B = null;
+function openBill(b) {
+  B = b; $('btitle').textContent = t(b ? 'bedit' : 'bnew'); $('bname').value = b?.name || ''; $('bamount').value = b ? num(b.amount) : ''; $('bday').value = b?.day || 1; $('bdel').hidden = !b; $('bferr').textContent = '';
+  $('bnames').hidden = !!b; $('bnames').innerHTML = Object.entries(t('bn')).map(([k, n]) => `<button type="button" data-n="${k}">${n}</button>`).join('');
+  $('bill').showModal();
+}
+$('bnames').onclick = e => { const k = e.target.dataset.n; if (k) { $('bname').value = t('bn')[k]; $('bamount').focus(); } };
+$('badd').onclick = () => openBill(null);
+async function saveBills(bills) { const old = structuredClone(S); S.bills = bills; M.refresh(S, E, today()); try { await db.write([saveState()]); } catch (x) { S = old; throw x; } render(); }
+$('bf').onsubmit = async e => {
+  e.preventDefault(); const name = $('bname').value.trim(), amount = digits($('bamount').value), err = k => { $('bferr').textContent = t(k); };
+  if (!name) return err('needName'); if (!amount) return err('needAmt');
+  const b = { id: B?.id || uid(), name, amount, day: +$('bday').value, icon: B?.icon || (name === t('bn').home ? 'home' : 'bill') };
+  try { await saveBills(B ? S.bills.map(x => x.id === b.id ? b : x) : [...S.bills, b]); $('bill').close(); } catch { err('saveErr'); }
+};
+$('bdel').onclick = async () => { const was = S.bills; try { await saveBills(was.filter(x => x.id !== B.id)); } catch { $('bferr').textContent = t('saveErr'); return; } $('bill').close(); toast(t('deleted'), { undo: () => saveBills(was) }); };
+$('bills').onclick = e => { const b = e.target.closest('[data-b]'), p = e.target.closest('[data-p]'); if (b) openBill(S.bills.find(x => x.id === b.dataset.b)); if (p) openPay(S.bills.find(x => x.id === p.dataset.p)); };
+let P = null;
+function openPay(b) { P = b; $('ptitle').textContent = b.name; $('pamount').value = num(b.amount); $('perr').textContent = ''; $('pay').showModal(); }
+$('pf').onsubmit = async ev => {
+  ev.preventDefault(); const amount = digits($('pamount').value), now = today(); if (!amount) { $('perr').textContent = t('needAmt'); return; }
+  const c = M.cycleOf(S, now); if (M.paidEntry(E, c, P)) return $('pay').close();
+  const e = { id: uid(), date: now, time: clock(), amount, name: P.name, icon: P.icon, fixed: true, bill: P.id, cycle: c.start, cut: false, rot: 0, at: Date.now() }, old = structuredClone(S);
+  M.refresh(S, [...E, e], now);
+  try { await db.write([['entries', 'put', e], saveState()]); } catch { S = old; $('perr').textContent = t('saveErr'); return; }
+  E.push(e); $('pay').close(); render(); toast(t('saved'));
+};
+
+/* ---------- backup: one JSON object per line, so many photos do not need one huge string ---------- */
+let file = null;
+function resetBackup() { file = null; $('exp').textContent = t('exp'); $('exp').disabled = false; }
+$('exp').onclick = async () => {
+  try {
+    if (file) {
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }
+      S.backupAt = today(); await db.write([saveState()]); resetBackup(); render(); return;
+    }
+    $('exp').disabled = true; $('exp').textContent = t('making');
+    const parts = [JSON.stringify({ app: 'so-sticker', v: 1, state: S }) + '\n'];
+    for (const e of E) parts.push(JSON.stringify({ e, thumb: T.get(e.id), photo: T.has(e.id) ? (await db.get('photos', e.id))?.data : undefined }) + '\n');
+    // A plain-text file, because the iPhone share sheet accepts it everywhere.
+    file = new File(parts, `so-sticker-${today()}.txt`, { type: 'text/plain' });
+    $('exp').disabled = false; $('exp').textContent = t('send');   // sharing needs its own tap
+  } catch (x) { if (x.name !== 'AbortError') { $('berr').textContent = t('saveErr'); resetBackup(); } }
+};
+async function* linesOf(f) {
+  const dec = new TextDecoder(); let rest = '';
+  for (let i = 0; i < f.size; i += 1 << 20) { const a = (rest + dec.decode(await f.slice(i, i + (1 << 20)).arrayBuffer(), { stream: true })).split('\n'); rest = a.pop(); yield* a; }
+  if (rest.trim()) yield rest;
+}
+const isDate = s => /^\d{4}-\d\d-\d\d$/.test(s), pos = n => Number.isFinite(n) && n >= 0, isPic = s => typeof s === 'string' && /^data:image\/(png|jpeg|webp);base64,[\w+/=]+$/.test(s);
+function goodState(s) {
+  return s && pos(s.salary) && pos(s.savings) && s.payday >= 1 && s.payday <= 31 && Array.isArray(s.bills) && s.bills.every(b => typeof b.id === 'string' && pos(b.amount) && b.day >= 1 && b.day <= 31)
+    && Array.isArray(s.cycles) && s.cycles.length && s.cycles.every(c => isDate(c.start) && isDate(c.end) && c.snaps?.every(n => isDate(n.from) && isDate(n.end) && Number.isFinite(n.free)));
+}
+$('imp').onchange = async ev => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return; $('berr').textContent = '';
+  try {
+    let state = null; const list = [], thumbs = new Map(), ops = [['entries', 'clear'], ['thumbs', 'clear'], ['photos', 'clear']];
+    for await (const line of linesOf(f)) {
+      const j = JSON.parse(line);
+      if (!state) { if (j.app !== 'so-sticker' || !goodState(j.state)) throw Error('not ours'); state = { ...blank(), ...j.state, id: 'state', nospend: { ...j.state.nospend } }; continue; }
+      const e = j.e; if (typeof e?.id !== 'string' || !isDate(e.date) || !/^\d\d:\d\d$/.test(e.time) || !(e.amount > 0) || !DRAWINGS[e.icon]) throw Error('bad entry');
+      list.push(e); ops.push(['entries', 'put', e]);
+      if (isPic(j.thumb)) { thumbs.set(e.id, j.thumb); ops.push(['thumbs', 'put', { id: e.id, data: j.thumb }]); if (isPic(j.photo)) ops.push(['photos', 'put', { id: e.id, data: j.photo }]); }
+    }
+    if (!state) throw Error('empty');
+    ops.push(['meta', 'put', state]); await db.write(ops);
+    S = state; E = list; T = thumbs; if (M.roll(S, E, today())) await db.write([saveState()]);
+    if ($('setup').open) $('setup').close(); $('set').close(); render(); toast(t('restored'));
+  } catch (x) { console.warn(x); $('berr').textContent = t('badFile'); }
+};
+
+/* ---------- moving around ---------- */
+const moveMonth = (m, n) => { const [y, k] = m.split('-').map(Number); return M.iso(new Date(y, k - 1 + n, 1)).slice(0, 7); };
+$('prev').onclick = () => { view = moveMonth(view, -1); render(); }; $('next').onclick = () => { view = moveMonth(view, 1); render(); };
+$('sprev').onclick = () => { statMonth = moveMonth(statMonth, -1); drawStats(); }; $('snext').onclick = () => { statMonth = moveMonth(statMonth, 1); drawStats(); };
+$('stats').onclick = () => { statMonth = view; drawStats(); $('stat').showModal(); $('stat').scrollTop = 0; };
+$('grid').onclick = async e => { const b = e.target.closest('[data-d]'); if (b) { cur = b.dataset.d; await drawDay(); $('day').showModal(); $('day').scrollTop = 0; } };
+$('dprev').onclick = () => { cur = M.shift(cur, -1); drawDay(); }; $('dnext').onclick = () => { cur = M.shift(cur, 1); drawDay(); };
+$('dbody').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openForm(E.find(x => x.id === b.dataset.id)); };
+$('add').onclick = () => openForm(); $('dadd').onclick = () => openForm(null, cur === today() ? null : cur);
+for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => $(b.dataset.close).close();
+$('form').onclose = () => { shot = null; $('photo').replaceChildren(); };
+$('form').onclick = e => { if (e.target === $('form') && e.clientY < $('form').getBoundingClientRect().top) $('form').close(); };
+$('set').onclick = e => { if (e.target === $('set') && e.clientY < $('set').getBoundingClientRect().top) $('set').close(); };
+
+/* ---------- sample data, only inside a preview ---------- */
+async function seed() {
+  const n = today(), s = Object.assign(blank(), { demo: true, salary: 18e6, savings: 2e6, payday: 1, bills: [{ id: 'd1', name: t('bn').home, icon: 'home', amount: 3e6, day: 5 }, { id: 'd2', name: t('bn').power, icon: 'bill', amount: 42e4, day: 13 }] });
+  const first = M.shift(n, -27); s.cycles = [M.firstCycle(first, 1, 9e6)];
+  const rows = [[0, 'food', 65000, 'Cơm hộp', '11:52'], [0, 'drink', 25000, 'Trà sữa', '14:10'], [1, 'food', 55000, 'Hủ tiếu', '12:10'], [1, 'wear', 320000, 'Áo thun', '15:45'], [1, 'beauty', 410000, 'Son môi', '20:30'], [2, 'ride', 40000, '', '08:05'], [2, 'drink', 45000, 'Cà phê', '09:20'], [4, 'shop', 180000, 'Đi chợ', '17:30'], [5, 'fun', 150000, 'Xem phim', '19:00'], [5, 'food', 120000, 'Lẩu', '21:15'], [7, 'food', 50000, 'Phở', '07:40'], [9, 'gift', 850000, 'Quà sinh nhật', '16:00'], [9, 'drink', 90000, 'Trà sữa', '16:45'], [12, 'food', 70000, 'Cơm tấm', '12:30'], [18, 'shop', 230000, 'Đi chợ', '18:10']];
+  const list = rows.map(([d, icon, amount, name, time], i) => ({ id: 'demo' + i, date: M.shift(n, -d), time, amount, name, icon, cut: false, rot: [-5, 4, -2, 5, -4][i % 5], at: i }));
+  s.cycles[0].snaps.push({ from: first, free: M.freeMoney(s, list, s.cycles[0]), end: s.cycles[0].end }); M.roll(s, list, n); s.nospend[M.shift(n, -3)] = true; s.praised = n;
+  await db.write([['meta', 'put', s], ...list.map(e => ['entries', 'put', e])]); S = s; E = list;
+}
+$('wipe').onclick = async () => { await db.write([['entries', 'clear'], ['thumbs', 'clear'], ['photos', 'clear'], ['meta', 'delete', 'state']]); S = null; E = []; T = new Map(); $('sample').hidden = true; openSetup(); };
+
+/* ---------- start, and every return to the app ---------- */
+let lastDay = today();
+async function wake() {
+  if (!S) return;
+  const now = today(); let dirty = M.roll(S, E, now);
+  if (lastDay !== now) { if (view === lastDay.slice(0, 7)) view = now.slice(0, 7); lastDay = now; }
+  const y = M.shift(now, -1), n = S.praised === now || document.querySelector('dialog[open]') ? 0 : M.streak(S, E, y, now);
+  if (n) { S.praised = now; dirty = true; }
+  if (dirty) await db.write([saveState()]).catch(() => { });
+  render();
+  if (n) popup(pick(n >= 3 ? 'streak' : 'kept', n), true, n > 1 ? t('streak')(n) : '');
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) audio.pause(); else if (!$('form').open) wake(); });
+
+words(); await db.open();
+S = await db.get('meta', 'state') || null; E = await db.all('entries'); T = new Map((await db.all('thumbs')).map(x => [x.id, x.data]));
+if (!S && PREVIEW) await seed();
+if (S) await wake();
+else {
+  openSetup();
+  if (IOS && !HOME_APP) { $('ima').innerHTML = face('cheer'); $('install').showModal(); }
+}
+if (!PREVIEW && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });

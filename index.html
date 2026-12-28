@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Sổ sticker chi tiêu</title>
+<meta name="claude:search" content="A Vietnamese pocket-money diary. Purchases are cut out of photos as stickers on a monthly calendar and a timeline of the day, a daily limit is worked out from the salary, and a cartoon woman who speaks like a mother praises or scolds. Cream paper, strawberry-milk pink and butter yellow. Also called an expense tracker or spending log.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffc9d6">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-title" content="Sổ sticker">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <div class="note" id="sample" hidden><span data-t="sample"></span><button id="wipe" data-t="wipe"></button></div>
+  <div class="note" id="nosave" hidden><span data-t="nosave"></span></div>
+  <div class="top">
+    <div class="bar"><h1 data-t="app"></h1><span class="tools"><button class="ic" id="stats"></button><button class="ic" id="gear"></button></span></div>
+    <div class="today"><button class="ma" id="ma"></button><p class="bub hand" id="say"></p></div>
+    <button class="meter" id="meter"></button>
+  </div>
+  <div class="note" id="tip" hidden><span></span><button></button></div>
+  <section class="cal">
+    <div class="bar"><button class="ic" id="prev"></button><h2 id="mon"></h2><button class="ic" id="next"></button></div>
+    <p class="sum" id="msum"></p>
+    <div class="grid" id="wds"></div>
+    <div class="grid" id="grid"></div>
+  </section>
+</main>
+<div class="fab"><button class="big" id="add" data-t="add"></button></div>
+
+<dialog id="day" class="page">
+  <div class="bar"><button class="ic" id="dprev"></button><h2 id="dt"></h2><button class="ic" id="dnext"></button></div>
+  <div id="dbody"></div>
+  <button class="big y" id="dnone" data-t="none"></button>
+  <button class="big" id="dadd" data-t="add"></button>
+  <button class="big w" data-close="day" data-t="back"></button>
+</dialog>
+
+<dialog id="stat" class="page">
+  <div class="bar"><button class="ic" id="sprev"></button><h2 id="st"></h2><button class="ic" id="snext"></button></div>
+  <div id="sbody"></div>
+  <button class="big w" data-close="stat" data-t="back"></button>
+</dialog>
+
+<dialog id="form" class="sheet"><form id="ef" novalidate>
+  <div class="bar"><h2 id="ftitle"></h2><button type="button" class="ic" data-close="form"></button></div>
+  <div class="shot"><div class="prev" id="prevw"></div><div class="pick">
+    <input class="sr" type="file" id="cam" accept="image/*" capture="environment"><label class="btn" for="cam" data-t="cam"></label>
+    <input class="sr" type="file" id="gal" accept="image/*"><label class="btn w" for="gal" data-t="gal"></label>
+    <button type="button" class="link" id="nopic" data-t="nopic"></button></div></div>
+  <div id="cutbox" hidden>
+    <p id="cutmsg" role="status"></p>
+    <div class="photo" id="photo"></div>
+    <div class="two"><button type="button" class="btn w" id="square" data-t="square"></button><button type="button" class="btn" id="cutok" data-t="cutok"></button></div>
+  </div>
+  <label class="f" for="amount" data-t="amount"></label>
+  <div class="money"><input class="in" id="amount" inputmode="numeric" autocomplete="off" placeholder="65.000"><button type="button">000</button></div>
+  <p class="err" id="err" role="alert"></p>
+  <div class="lab" data-t="kind"></div><div class="icons" id="icons"></div>
+  <label class="f" for="name" data-t="name"></label><input class="in" id="name" maxlength="40" autocomplete="off">
+  <div class="two"><div><label class="f" for="date" data-t="date"></label><input class="in" id="date" type="date"></div>
+  <div><label class="f" for="time" data-t="time"></label><input class="in" id="time" type="time"></div></div>
+  <button class="big" id="save" data-t="save"></button>
+  <button type="button" class="del" id="del" data-t="del"></button>
+</form></dialog>
+
+<dialog id="setup" class="page"><form id="uf" novalidate>
+  <div class="hi"><div class="ma" id="uma"></div><p class="bub hand" data-t="hi"></p></div>
+  <label class="f" for="usalary" data-t="salary"></label>
+  <div class="money"><input class="in" id="usalary" inputmode="numeric" autocomplete="off" placeholder="15.000.000"><button type="button">000</button></div>
+  <label class="f" for="upay" data-t="payday"></label><select class="in payday" id="upay"></select>
+  <div id="ufirst"><label class="f" for="unow" data-t="now"></label>
+    <div class="money"><input class="in" id="unow" inputmode="numeric" autocomplete="off" placeholder="3.000.000"><button type="button">000</button></div>
+    <p class="hint" data-t="nowh"></p></div>
+  <label class="f" for="usave" data-t="savings"></label>
+  <div class="money"><input class="in" id="usave" inputmode="numeric" autocomplete="off" placeholder="0"><button type="button">000</button></div>
+  <p class="hint" data-t="setuph"></p>
+  <p class="err" id="uerr" role="alert"></p>
+  <button class="big" data-t="start"></button>
+</form></dialog>
+
+<dialog id="install" class="page">
+  <div class="hi"><div class="ma" id="ima"></div><p class="bub hand" data-t="inst"></p></div>
+  <ol class="steps"><li data-t="inst1"></li><li data-t="inst2"></li><li data-t="inst3"></li></ol>
+  <p class="hint" data-t="instwhy"></p>
+  <button type="button" class="link mid" data-close="install" data-t="instskip"></button>
+</dialog>
+
+<dialog id="set" class="sheet"><form id="sf" novalidate>
+  <div class="bar"><h2 data-t="settings"></h2><button type="button" class="ic" data-close="set"></button></div>
+  <div class="tot" id="sum"></div>
+  <label class="f" for="salary" data-t="salary"></label>
+  <div class="money"><input class="in" id="salary" inputmode="numeric" autocomplete="off"><button type="button">000</button></div>
+  <label class="f" for="payday" data-t="payday"></label><select class="in payday" id="payday"></select>
+  <label class="f" for="savings" data-t="savings"></label>
+  <div class="money"><input class="in" id="savings" inputmode="numeric" autocomplete="off"><button type="button">000</button></div>
+  <div id="firstbox"><label class="f" for="first" id="firstl"></label>
+    <div class="money"><input class="in" id="first" inputmode="numeric" autocomplete="off"><button type="button">000</button></div></div>
+  <p class="err" id="serr" role="alert"></p>
+  <button class="big" data-t="save"></button>
+  <p class="hint" data-t="seth"></p>
+  <div class="lab" data-t="bills"></div><p class="hint" data-t="billsh"></p>
+  <div id="bills"></div><button type="button" class="btn w" id="badd" data-t="badd"></button>
+  <div class="lab" data-t="voice"></div><p class="hint" data-t="voiceh"></p>
+  <label class="chk"><input type="checkbox" id="auto"><span data-t="auto"></span></label>
+  <label class="chk"><input type="checkbox" id="loud"><span data-t="loud"></span></label>
+  <label class="f" for="lang">Ngôn ngữ</label>
+  <select class="in" id="lang"><option value="vi">Tiếng Việt</option><option value="ko">한국어</option></select>
+  <div id="bak"><div class="lab" data-t="backup"></div><p class="hint" id="bakh"></p>
+    <button type="button" class="btn" id="exp" data-t="exp"></button>
+    <input class="sr" type="file" id="imp"><label class="btn w" for="imp" data-t="imp"></label>
+    <p class="err" id="berr" role="alert"></p></div>
+  <p class="hint small" data-t="credit"></p>
+</form></dialog>
+
+<dialog id="bill" class="sheet"><form id="bf" novalidate>
+  <div class="bar"><h2 id="btitle"></h2><button type="button" class="ic" data-close="bill"></button></div>
+  <div class="chips" id="bnames"></div>
+  <label class="f" for="bname" data-t="bname"></label><input class="in" id="bname" maxlength="40" autocomplete="off">
+  <label class="f" for="bamount" data-t="bamount"></label>
+  <div class="money"><input class="in" id="bamount" inputmode="numeric" autocomplete="off"><button type="button">000</button></div>
+  <label class="f" for="bday" data-t="bday"></label><select class="in payday" id="bday"></select>
+  <p class="err" id="bferr" role="alert"></p>
+  <button class="big" data-t="save"></button>
+  <button type="button" class="del" id="bdel" data-t="bdel"></button>
+</form></dialog>
+
+<dialog id="pay" class="sheet"><form id="pf" novalidate>
+  <div class="bar"><h2 id="ptitle"></h2><button type="button" class="ic" data-close="pay"></button></div>
+  <label class="f" for="pamount" data-t="pamount"></label>
+  <div class="money"><input class="in" id="pamount" inputmode="numeric" autocomplete="off"><button type="button">000</button></div>
+  <p class="err" id="perr" role="alert"></p>
+  <button class="big" data-t="paid"></button>
+</form></dialog>
+
+<dialog id="nag"><div class="ma" id="nma"></div><div class="bub hand"><p id="nsay"></p><p id="nsum"></p></div>
+  <button class="hear" id="hear"></button><button class="big y" id="nok"></button></dialog>
+<div class="toast" id="toast" role="status" hidden><img alt=""><span></span><button data-t="undo"></button></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
