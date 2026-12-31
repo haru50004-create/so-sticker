@@ -116,7 +116,6 @@ function render() {
   const [y, mo] = view.split('-').map(Number), month = inMonth(view), fx = fixedSum(month);
   $('mon').textContent = t('m')(y, mo);
   $('msum').textContent = `${view === now.slice(0, 7) ? t('month') : t('m')(y, mo)}: ${vnd(M.spent(month) + fx)}${fx ? ` (${t('mfx')} ${vnd(fx)})` : ''}`;
-  $('next').style.visibility = view >= now.slice(0, 7) ? 'hidden' : '';
   let h = '<i></i>'.repeat((new Date(y, mo - 1, 1).getDay() + 6) % 7);
   for (let d = 1, n = new Date(y, mo, 0).getDate(); d <= n; d++) {
     const k = `${view}-${String(d).padStart(2, '0')}`, list = onDay(k), sp = M.spent(list), f = fixedSum(list), r = M.dayResult(S, E, k, now), v = sp || f;
@@ -473,7 +472,8 @@ $('imp').onchange = $('uimp').onchange = async ev => {
 const moveMonth = (m, n) => { const [y, k] = m.split('-').map(Number); return M.iso(new Date(y, k - 1 + n, 1)).slice(0, 7); };
 $('prev').onclick = () => { view = moveMonth(view, -1); render(); }; $('next').onclick = () => { view = moveMonth(view, 1); render(); };
 $('sprev').onclick = () => { statMonth = moveMonth(statMonth, -1); drawStats(); }; $('snext').onclick = () => { statMonth = moveMonth(statMonth, 1); drawStats(); };
-$('stats').onclick = () => { statMonth = view; drawStats(); $('stat').showModal(); $('stat').scrollTop = 0; };
+// A month that has not come yet can be looked at, but has no statistics.
+$('stats').onclick = () => { const now = today().slice(0, 7); statMonth = view < now ? view : now; drawStats(); $('stat').showModal(); $('stat').scrollTop = 0; };
 $('grid').onclick = async e => { const b = e.target.closest('[data-d]'); if (b) { cur = b.dataset.d; await drawDay(); $('day').showModal(); $('day').scrollTop = 0; } };
 $('dprev').onclick = () => { cur = M.shift(cur, -1); drawDay(); }; $('dnext').onclick = () => { cur = M.shift(cur, 1); drawDay(); };
 $('dbody').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openForm(E.find(x => x.id === b.dataset.id)); };
