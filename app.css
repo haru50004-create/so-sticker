@@ -135,9 +135,16 @@ input:focus-visible+.btn{outline:3px solid var(--deep);outline-offset:2px}
 .icons span{width:46px;height:46px;border-radius:50%;background:var(--c);display:grid;place-items:center}.icons svg{width:38px;height:38px}
 .icons [aria-pressed=true]{border-color:var(--deep);background:var(--white)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chips button{background:var(--butter);border-radius:22px;padding:0 16px}
-.brow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;background:var(--white);border:2px solid var(--line);border-radius:18px;padding:6px 8px 6px 14px;margin-bottom:8px}
-.brow>button:first-child{text-align:start}.brow small{display:block;color:var(--soft);font-size:14px}.brow .do{background:var(--pink);border-radius:14px;padding:0 14px}
-.brow .ok{color:var(--soft);padding:0 8px;font-size:15px}
+.billgo{display:flex;justify-content:space-between;align-items:center;gap:10px;width:calc(100% - 32px);margin:10px 16px 0;padding:0 8px 0 14px;background:var(--white);border:2px solid var(--line);border-radius:16px;font-size:15px;text-align:start}
+.billgo b{font-weight:800;margin-inline-start:auto}.billgo svg{width:18px;height:18px;flex:none;color:var(--soft)}
+.sums{margin:8px 0 14px}.sums div{background:var(--white);border:2px dashed #eab6c3;border-radius:20px;padding:10px 14px;font-size:14px;color:var(--soft)}
+.sums b{display:block;font-size:20px;font-weight:800;color:var(--ink);line-height:1.35}.sums .bad b{color:var(--bad)}
+.brow{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;background:var(--white);border:2px solid var(--line);border-radius:18px;padding:8px 10px;margin-bottom:8px}
+.brow .cald{background:var(--butter);border-radius:14px;text-align:center;font-size:13px;line-height:1.25;padding:5px 2px}.brow .cald b{display:block;font-size:20px;font-weight:800}
+.brow.done .cald{background:#f3ead9}.brow .late{color:var(--bad)}
+.brow .side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-weight:800}
+.brow .bn{text-align:start;overflow-wrap:anywhere}.brow small{display:block;color:var(--soft);font-size:14px}.brow .do{background:var(--pink);border-radius:14px;padding:0 14px}
+.brow .ok{color:var(--soft);padding:0 2px;font-size:14px}
 .chk{display:flex;gap:12px;align-items:center;min-height:48px;cursor:pointer}
 .chk input{width:24px;height:24px;accent-color:var(--deep);flex:none}
 .hint{font-size:14px;color:var(--soft);margin:6px 0 12px}.hint.small{font-size:13px;margin-top:22px}

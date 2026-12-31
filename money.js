@@ -26,6 +26,9 @@ export const isPayday = isMonthDay;
 export const cycleOf = (s, date) => s.cycles.findLast(c => c.start <= date) ?? null;
 export function dueDate(c, bill) { for (let d = c.start; d <= c.end; d = shift(d, 1)) if (isMonthDay(d, bill.day)) return d; return null; }
 
+/** The due date in this cycle, or the first one after it. */
+export function nextDue(c, bill) { let d = dueDate(c, bill); if (!d) for (d = shift(c.end, 1); !isMonthDay(d, bill.day);) d = shift(d, 1); return d; }
+
 export const paidEntry = (entries, c, bill) => entries.find(e => e.fixed && e.bill === bill.id && e.cycle === c.start);
 // Bills that this cycle still has to pay.
 export const unpaid = (s, entries, c) => s.bills.filter(b => dueDate(c, b) && !paidEntry(entries, c, b));

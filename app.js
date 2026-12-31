@@ -113,6 +113,8 @@ function render() {
   const tp = tip(); $('tip').hidden = !tp;
   if (tp) { $('tip').firstElementChild.textContent = tp[0]; $('tip').lastElementChild.textContent = tp[1]; $('tip').lastElementChild.onclick = tp[2]; }
 
+  const bs = billState();
+  $('billgo').innerHTML = `<span>${t('bills')}</span><b>${!S.bills.length ? t('bnone') : bs.due.length ? `${t('unpaid')} ${M.short(bs.dueSum)}` : `✓ ${t('paidOk')}`}</b>${ICON.next}`;
   const [y, mo] = view.split('-').map(Number), month = inMonth(view), fx = fixedSum(month);
   $('mon').textContent = t('m')(y, mo);
   $('msum').textContent = `${view === now.slice(0, 7) ? t('month') : t('m')(y, mo)}: ${vnd(M.spent(month) + fx)}${fx ? ` (${t('mfx')} ${vnd(fx)})` : ''}`;
@@ -122,7 +124,7 @@ function render() {
     h += `<button class="day${k === now ? ' now' : ''}${r === 'over' ? ' over' : ''}" data-d="${k}"${k > now ? ' disabled' : ''} aria-label="${d}/${mo}${v ? ', ' + vnd(v) : ''}${r === 'kept' ? ' ♥' : ''}"><span class="n">${d}</span>${r === 'kept' ? ICON.heart : ''}<span class="pile">${list.slice(-3).map(mini).join('')}</span><span class="amt${sp ? '' : ' fx'}">${v ? M.short(v) : ''}</span></button>`;
   }
   $('grid').innerHTML = h; $('album').hidden = !stickers(view).length;
-  if ($('day').open) drawDay(); if ($('stat').open) drawStats(); if ($('set').open) drawSettings();
+  if ($('day').open) drawDay(); if ($('stat').open) drawStats(); if ($('set').open) drawSettings(); if ($('billp').open) drawBills();
 }
 
 /* ---------- one day, in order of time ---------- */
@@ -363,12 +365,8 @@ const blank = () => ({ id: 'state', salary: 0, savings: 0, payday: 1, bills: [],
 
 /* ---------- settings ---------- */
 function drawSettings() {
-  const now = today(), l = limit(now), c = M.cycleOf(S, now);
+  const l = limit(today());
   $('sum').innerHTML = l ? `<div class="m"><span class="hand">${t('perDay')}</span><span>${vnd(l.limit)}</span></div><div class="s"><span>${l.short ? t('shortBy') : t('freeNow')}</span><span>${vnd(l.short || l.left)}</span></div><div class="s"><span>${t('untilPay')}</span><span>${t('days')(l.days)}</span></div>` : '';
-  $('bills').innerHTML = S.bills.map(b => {
-    const d = c && M.dueDate(c, b), done = c && M.paidEntry(E, c, b);
-    return `<div class="brow"><button type="button" data-b="${esc(b.id)}">${esc(b.name)}: ${vnd(b.amount)}<small>${t('every')(b.day)}</small></button>${done ? `<span class="ok">✓ ${t('paidOk')}</span>` : d ? `<button type="button" class="do" data-p="${esc(b.id)}">${t('pay')}</button>` : `<span class="ok">${t('skip')}</span>`}</div>`;
-  }).join('');
   $('bakh').textContent = t('backuph') + (S.backupAt ? ' ' + t('last')(dm(S.backupAt)) : '');
 }
 function openSettings() {
@@ -395,6 +393,21 @@ function setLang(l) { lang = l; try { localStorage.setItem('so-lang', l); } catc
 $('lang').onchange = () => setLang($('lang').value);
 
 /* ---------- monthly bills ---------- */
+// due: not paid yet, by date (open = this pay cycle already has to pay it). paid: the payments of this cycle.
+function billState() {
+  const now = today(), c = M.cycleOf(S, now);
+  const due = S.bills.filter(b => !M.paidEntry(E, c, b)).map(b => ({ b, d: M.nextDue(c, b), open: !!M.dueDate(c, b) })).sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0);
+  const paid = E.filter(e => e.fixed && e.cycle === c.start).sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : x.at - y.at);
+  return { now, due, paid, start: M.shift(c.end, 1), dueSum: due.reduce((a, x) => a + x.b.amount, 0), paidSum: fixedSum(paid) };
+}
+function drawBills() {
+  const { now, due, paid, start, dueSum, paidSum } = billState(), tile = d => `<span class="cald"><b>${+d.slice(8)}</b>${t('mon')(+d.slice(5, 7))}</span>`;
+  $('bsum').innerHTML = `<div class="${dueSum ? 'bad' : ''}">${t('unpaid')}<b>${vnd(dueSum)}</b>${t('items')(due.length)}</div><div>${t('paidOk')}<b>${vnd(paidSum)}</b>${t('items')(paid.length)}</div>`;
+  $('bills').innerHTML = due.map(({ b, d, open }) => `<div class="brow">${tile(d)}<button type="button" class="bn" data-b="${esc(b.id)}">${esc(b.name)}<small class="${d < now ? 'late' : ''}">${d < now ? t('late') : t('every')(b.day)}</small></button><span class="side">${vnd(b.amount)}${open ? `<button type="button" class="do" data-p="${esc(b.id)}">${t('pay')}</button>` : `<span class="ok">${t('skip')(dm(start))}</span>`}</span></div>`).join('')
+    + paid.map(e => `<div class="brow done">${tile(e.date)}<button type="button" class="bn" data-e="${esc(e.id)}">${esc(e.name)}<small>✓ ${t('paidOn')(dm(e.date))}</small></button><span class="side">${vnd(e.amount)}</span></div>`).join('')
+    || `<div class="empty"><img src="${FACES.normal}" alt=""><p class="hand">${t('bempty')}</p></div>`;
+}
+$('billgo').onclick = $('billset').onclick = () => { $('set').close(); drawBills(); $('billp').showModal(); $('billp').scrollTop = 0; };
 let B = null;
 function openBill(b) {
   B = b; $('btitle').textContent = t(b ? 'bedit' : 'bnew'); $('bname').value = b?.name || ''; $('bamount').value = b ? num(b.amount) : ''; $('bday').value = b?.day || 1; $('bdel').hidden = !b; $('bferr').textContent = '';
@@ -411,7 +424,7 @@ $('bf').onsubmit = async e => {
   try { await saveBills(B ? S.bills.map(x => x.id === b.id ? b : x) : [...S.bills, b]); $('bill').close(); } catch { err('saveErr'); }
 };
 $('bdel').onclick = async () => { const was = S.bills; try { await saveBills(was.filter(x => x.id !== B.id)); } catch { $('bferr').textContent = t('saveErr'); return; } $('bill').close(); toast(t('deleted'), { undo: () => saveBills(was) }); };
-$('bills').onclick = e => { const b = e.target.closest('[data-b]'), p = e.target.closest('[data-p]'); if (b) openBill(S.bills.find(x => x.id === b.dataset.b)); if (p) openPay(S.bills.find(x => x.id === p.dataset.p)); };
+$('bills').onclick = e => { const b = e.target.closest('[data-b]'), p = e.target.closest('[data-p]'), x = e.target.closest('[data-e]'); if (x) openForm(E.find(y => y.id === x.dataset.e)); if (b) openBill(S.bills.find(x => x.id === b.dataset.b)); if (p) openPay(S.bills.find(x => x.id === p.dataset.p)); };
 let P = null;
 function openPay(b) { P = b; $('ptitle').textContent = b.name; $('pamount').value = num(b.amount); $('perr').textContent = ''; $('pay').showModal(); }
 $('pf').onsubmit = async ev => {

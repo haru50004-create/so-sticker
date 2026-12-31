@@ -23,6 +23,7 @@
     <button class="meter" id="meter"></button>
   </div>
   <div class="note" id="tip" hidden><span></span><button></button></div>
+  <button class="billgo" id="billgo"></button>
   <section class="cal">
     <div class="bar"><button class="ic" id="prev"></button><h2 id="mon"></h2><button class="ic" id="next"></button></div>
     <p class="sum" id="msum"></p>
@@ -45,6 +46,15 @@
   <div class="bar"><button class="ic" id="sprev"></button><h2 id="st"></h2><button class="ic" id="snext"></button></div>
   <div id="sbody"></div>
   <button class="big w" data-close="stat" data-t="back"></button>
+</dialog>
+
+<dialog id="billp" class="page">
+  <div class="bar"><h2 data-t="bills"></h2><button class="ic" data-close="billp"></button></div>
+  <div class="two sums" id="bsum"></div>
+  <div id="bills"></div>
+  <button class="big" id="badd" data-t="badd"></button>
+  <button class="big w" data-close="billp" data-t="back"></button>
+  <p class="hint" data-t="billsh"></p>
 </dialog>
 
 <dialog id="sheet" class="page">
@@ -114,8 +124,7 @@
   <p class="err" id="serr" role="alert"></p>
   <button class="big" data-t="save"></button>
   <p class="hint" data-t="seth"></p>
-  <div class="lab" data-t="bills"></div><p class="hint" data-t="billsh"></p>
-  <div id="bills"></div><button type="button" class="btn w" id="badd" data-t="badd"></button>
+  <button type="button" class="btn w" id="billset" data-t="bills"></button>
   <div class="lab" data-t="voice"></div><p class="hint" data-t="voiceh"></p>
   <label class="chk"><input type="checkbox" id="auto"><span data-t="auto"></span></label>
   <label class="chk"><input type="checkbox" id="loud"><span data-t="loud"></span></label>

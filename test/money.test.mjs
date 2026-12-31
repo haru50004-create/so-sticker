@@ -17,3 +17,9 @@ test('things bought before: most often first, latest price, bills left out', () 
   const r = M.regulars(list, id => ['a', 'p', 'q', 'r'].includes(id), '2026-10-01');
   a.deepEqual(r.map(g => [g.n, g.e.id, g.pic?.id ?? null]), [[2, 'q', 'q'], [2, 'b', 'a'], [1, 'r', 'r'], [1, 'c', null]]);
 });
+
+test('next due date: in this cycle, else after it, also at the end of short months', () => {
+  const c = M.firstCycle('2026-12-29', 1, 1e6);
+  a.deepEqual([4, 30, 31, 1].map(day => M.nextDue(c, { day })), ['2027-01-04', '2026-12-30', '2026-12-31', '2027-01-01']);
+  a.equal(M.nextDue({ start: '2027-02-01', end: '2027-02-28' }, { day: 30 }), '2027-02-28');
+});
