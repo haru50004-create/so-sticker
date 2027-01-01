@@ -2,14 +2,16 @@
 // Pages and code: newest first, saved copy when offline. Large files that never change: saved copy first.
 // Raise the number in C when a picture, voice, font or vendor file changes.
 const C = 'so-sticker-1';
-const CODE = ['./', 'album.js', 'app.css', 'app.js', 'cut.js', 'icons.js', 'ma.js', 'money.js', 'store.js', 'words.js', 'manifest.webmanifest', 'manifest-ko.webmanifest'];
+const CODE = ['./', 'album.js', 'app.css', 'app.js', 'cut.js', 'diary.js', 'icons.js', 'ma.js', 'money.js', 'sfx.js', 'store.js', 'words.js', 'manifest.webmanifest', 'manifest-ko.webmanifest'];
 const FIXED = ['icon-192.png', 'icon-512.png', ...['wink', 'cheer', 'worried', 'angry', 'cry', 'flowers', 'eat', 'yawn'].map(n => `girl/${n}.webp`),
   ...['mali-latin-500', 'mali-latin-700', 'mali-vietnamese-500', 'mali-vietnamese-700', 'nunito-latin-600', 'nunito-latin-800', 'nunito-vietnamese-600', 'nunito-vietnamese-800'].map(n => `font/${n}-normal.woff2`),
-  ...['first', 'half', 'warn', 'over', 'again', 'comfort', 'kept', 'streak'].flatMap(k => [1, 2, 3].map(n => `voice/${k}-${n}.mp3`))];
+];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll([...CODE, ...FIXED])).then(() => self.skipWaiting())));
 // Other apps can share this address, so only this app's own old copies are removed.
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(ks => Promise.all(ks.filter(k => k.startsWith('so-sticker-') && k !== C).map(k => caches.delete(k))))
+  // Recordings of the earlier character, a mother, are no longer used.
+  .then(() => caches.open(C)).then(async c => { for (const r of await c.keys()) if (/\/voice\/[^/]+\.mp3$/.test(r.url)) await c.delete(r); })
   .then(() => self.clients.claim())));
 
 // iPhone asks for sound in pieces and needs a 206 answer, also from the saved copy.

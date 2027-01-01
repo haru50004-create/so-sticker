@@ -1,6 +1,8 @@
 import { WORDS } from './words.js';
 import { DRAWINGS } from './icons.js';
-import { FACES, SPOKEN, VOICED, BUBBLES } from './ma.js';
+import { FACES, SPOKEN, VOICED, BUBBLES, ASK, MEMO } from './ma.js';
+import * as V from './diary.js';
+import * as sfx from './sfx.js';
 import * as M from './money.js';
 import * as db from './store.js';
 import { cut, ready as cutter } from './cut.js';
@@ -29,10 +31,8 @@ try {
 if (!Object.hasOwn(WORDS, lang)) lang = 'vi';
 const t = k => { const w = WORDS[lang][k]; return typeof w === 'string' ? w.replace('{u}', unit()) : w; };
 const L = pair => pair[lang === 'ko' ? 1 : 0];
-// The money of a diary is chosen once, when it is started: won in Korean, đồng in Vietnamese. It is saved with the records
-// (S.cur, missing in older diaries, which are all in đồng), so another language never turns đồng into won.
-const won = () => S ? S.cur === 'KRW' : lang === 'ko';
-const unit = () => lang === 'ko' ? won() ? '원' : '동' : won() ? '₩' : '₫';
+// Korean shows won and Vietnamese đồng. Only the unit changes with the language, never the saved numbers.
+const won = () => lang === 'ko', unit = () => won() ? '원' : '₫';
 // Amounts: 65.000 ₫ and 65k in Vietnamese, 65,000원 and 6.5만 in Korean.
 const num = n => lang === 'ko' ? M.num(n).replaceAll('.', ',') : M.num(n);
 const money = n => num(n) + (lang === 'ko' ? '' : ' ') + unit();
@@ -47,7 +47,7 @@ const stroke = (d, w = 2.4) => `<svg viewBox="0 0 24 24" fill="none" stroke="cur
 const ICON = {
   prev: stroke('<path d="M15 5l-7 7 7 7"/>', 3), next: stroke('<path d="M9 5l7 7-7 7"/>', 3), close: stroke('<path d="M6 6l12 12M18 6L6 18"/>', 3),
   gear: stroke('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>'),
-  stats: stroke('<path d="M5 20V11M12 20V4M19 20v-6"/>', 4), clock: stroke('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 2.6),
+  home: stroke('<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>', 2), stat: stroke('<path d="M5 20V11M12 20V4M19 20v-6"/>', 3.4), billp: stroke('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>', 2), five: stroke('<path d="M12 6Q8 3 3 5v14q5-2 9 1 4-3 9-1V5q-5-2-9 1zM12 6v14"/>', 2), plus: stroke('<path d="M12 5v14M5 12h14"/>', 3), clock: stroke('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 2.6),
   sound: stroke('<path d="M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 010 6M19 6.500a8 8 0 010 11"/>'),
   heart: '<svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#d93a62"/><path d="M12 18c-9-6-5-11-2.500-11 1.500 0 2.500 1.500 2.500 2 0-.5 1-2 2.500-2C17 7 21 12 12 18z" fill="#fff"/></svg>',
 };
@@ -60,11 +60,16 @@ const audio = new Audio();
 let S = null;       // everything except the entries: money, cycles, settings
 let E = [];         // all entries, without pictures
 let T = new Map();  // small pictures by entry id
+let N = new Map();  // the diary by date: {id: 'd:2027-01-02', text, pen, tape, stamp, at}, kept beside the state so that an older version of the app still opens
 function speak(id) {
   // "ambient" follows the iPhone's silent switch, "playback" does not.
   try { if (navigator.audioSession) navigator.audioSession.type = S.loud ? 'playback' : 'ambient'; } catch { }
-  audio.src = `voice/${id}.mp3`; audio.play().catch(() => { });
+  audio.src = `voice/${lang}/${id}.mp3`; audio.play().catch(() => { });
 }
+// The voices of the chosen language are kept for use without internet.
+const fetchVoices = () => navigator.serviceWorker?.ready.then(() => document.fonts.load(`20px '${V.PENS[lang][0][0]}'`, lang === 'ko' ? '오늘' : 'Hôm nay')).catch(() => { }) &&  navigator.serviceWorker?.ready.then(() => VOICED.forEach(k => [1, 2, 3].forEach(n => fetch(`voice/${lang}/${k}-${n}.mp3`).catch(() => { }))));
+const noise = k => { if (S?.sfx ?? true) sfx.play(k); };
+addEventListener('click', () => { if (S && (S.sfx ?? true)) { try { if (navigator.audioSession && audio.paused) navigator.audioSession.type = S.loud ? 'playback' : 'ambient'; } catch { } sfx.ready(); } }, { capture: true });
 // iPhone lets a sound start only from a tap, so the first tap readies the player for later.
 if (IOS) addEventListener('click', () => { if (!audio.src && S?.auto) { audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; audio.play().catch(() => { }); } }, { once: true, capture: true });
 function pick(kind, days) {
@@ -73,7 +78,7 @@ function pick(kind, days) {
 }
 
 /* ---------- the home page ---------- */
-let view = today().slice(0, 7), cur = null, statMonth = null, homeLine = null;
+let view = today().slice(0, 7), cur = null, statMonth = null, homeLine = null, praise = null, tab = 'home';
 const onDay = d => E.filter(e => e.date === d).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : a.at - b.at);
 const inMonth = m => E.filter(e => e.date.startsWith(m));
 const fixedSum = l => l.reduce((a, e) => a + (e.fixed ? e.amount : 0), 0);
@@ -88,7 +93,10 @@ function words() {
   for (const id of ['prev', 'dprev', 'sprev']) { $(id).innerHTML = ICON.prev; $(id).ariaLabel = t('prev'); }
   for (const id of ['next', 'dnext', 'snext']) { $(id).innerHTML = ICON.next; $(id).ariaLabel = t('next'); }
   for (const b of document.querySelectorAll('.ic[data-close]')) { b.innerHTML = ICON.close; b.ariaLabel = t('close'); }
-  $('gear').innerHTML = ICON.gear; $('gear').ariaLabel = t('settings'); $('stats').innerHTML = ICON.stats; $('stats').ariaLabel = t('stats');
+  $('gear').innerHTML = ICON.gear; $('gear').ariaLabel = t('settings'); $('add').innerHTML = ICON.plus; $('add').ariaLabel = t('add');
+  for (const b of document.querySelectorAll('[data-tab]')) b.innerHTML = ICON[b.dataset.tab] + `<span>${t({ home: 'tHome', stat: 'tStat', billp: 'tBill', five: 'tFive' }[b.dataset.tab])}</span>`;
+  document.documentElement.style.cssText = V.pen(lang, 0).replace('font-family', '--pen').replace('--k', '--pk');
+  { const v = $('eve').value; $('eve').innerHTML = [18, 19, 20, 21, 22, 23].map(n => `<option value="${n}">${t('hour')(n)}</option>`).join('') + `<option value="24">${t('eveOff')}</option>`; $('eve').value = v || 20; }
   $('hear').innerHTML = ICON.sound + esc(t('hear')); $('ma').ariaLabel = t('hear');
   $('wds').innerHTML = t('wd').map((w, i) => `<div class="wd${i === (7 - firstDay()) % 7 ? ' sun' : ''}">${w}</div>`).join('');
   for (const s of document.querySelectorAll('.payday')) { const v = s.value; s.innerHTML = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${dayName(i + 1)}</option>`).join(''); s.value = v || 1; }
@@ -100,6 +108,7 @@ function bubble() {
   if (!l) return { ...BUBBLES.empty, text: '' };
   const say = (k, kind) => ({ face: BUBBLES[k].face, kind, text: L(BUBBLES[k].text).replace('{r}', money(Math.max(0, l.limit - sum))).replace('{o}', money(k === 'broke' ? l.short : sum - l.limit)) });
   const mood = M.mood(sum, l.limit);
+  if (mood === 'zero' && praise?.day === now) return praise;
   if (mood !== 'zero') return mood === 'good' ? say('good', 'first') : say(mood, mood);
   if (S.nospend[now]) return say('none', 'kept');
   if (l.short) return say('broke');
@@ -132,35 +141,114 @@ function render() {
   const tp = tip(); $('tip').hidden = !tp;
   if (tp) { $('tip').firstElementChild.textContent = tp[0]; $('tip').lastElementChild.textContent = tp[1]; $('tip').lastElementChild.onclick = tp[2]; }
 
-  const bs = billState();
-  $('billgo').innerHTML = `<span>${t('bills')}</span><b>${!S.bills.length ? t('bnone') : bs.due.length ? `${t('unpaid')} ${short(bs.dueSum)}` : `✓ ${t('paidOk')}`}</b>${ICON.next}`;
+  drawOne();
   const [y, mo] = view.split('-').map(Number), month = inMonth(view), fx = fixedSum(month);
-  $('mon').textContent = t('m')(y, mo);
+  $('mon').textContent = t('m')(y, mo); $('mtoday').hidden = view === now.slice(0, 7);
   $('msum').textContent = `${view === now.slice(0, 7) ? t('month') : t('m')(y, mo)}: ${money(M.spent(month) + fx)}${fx ? ` (${t('mfx')} ${money(fx)})` : ''}`;
   let h = '<i></i>'.repeat((new Date(y, mo - 1, 1).getDay() + 7 - firstDay()) % 7);
   for (let d = 1, n = new Date(y, mo, 0).getDate(); d <= n; d++) {
     const k = `${view}-${String(d).padStart(2, '0')}`, list = onDay(k), sp = M.spent(list), f = fixedSum(list), r = M.dayResult(S, E, k, now), v = sp || f;
-    h += `<button class="day${k === now ? ' now' : ''}${r === 'over' ? ' over' : ''}" data-d="${k}"${k > now ? ' disabled' : ''} aria-label="${d}/${mo}${v ? ', ' + money(v) : ''}${r === 'kept' ? ' ♥' : ''}"><span class="n">${d}</span>${r === 'kept' ? ICON.heart : ''}<span class="pile">${list.slice(-3).map(mini).join('')}</span><span class="amt${sp ? '' : ' fx'}">${v ? short(v) : ''}</span></button>`;
+    h += `<button class="day${k === now ? ' now' : ''}${r === 'over' ? ' over' : ''}" data-d="${k}"${k > now ? ' disabled' : ''} aria-label="${d}/${mo}${v ? ', ' + money(v) : ''}${r === 'kept' ? ' ♥' : ''}${lineOf(k) ? ' ✎' : ''}"><span class="n${lineOf(k) ? ' w' : ''}">${d}</span>${r === 'kept' ? ICON.heart : ''}<span class="pile n${Math.min(3, list.length)}">${list.slice(-3).map(mini).join('')}</span><span class="amt${sp ? '' : ' fx'}">${v ? short(v) : ''}</span></button>`;
   }
   $('grid').innerHTML = h; $('album').hidden = !stickers(view).length;
-  if ($('day').open) drawDay(); if ($('stat').open) drawStats(); if ($('set').open) drawSettings(); if ($('billp').open) drawBills();
+  if ($('day').open) drawDay(); if ($('set').open) drawSettings(); drawTab();
 }
 
-/* ---------- one day, in order of time ---------- */
+/* ---------- the tabs at the bottom ---------- */
+const TABS = ['home', 'stat', 'billp'];
+function drawTab() {
+  for (const k of TABS) $(k).hidden = k !== tab;
+  for (const b of document.querySelectorAll('[data-tab]')) b.ariaCurrent = b.dataset.tab === tab ? 'page' : null;
+  if (tab === 'stat') drawStats(); if (tab === 'billp') drawBills();
+}
+function go(k) {
+  const now = today().slice(0, 7), again = tab === k;
+  if (k === 'home') view = now; if (k === 'stat' && (!again || statMonth === null)) statMonth = view < now ? view : now;
+  if (!again) noise('page'); tab = k; render(); scrollTo(0, 0);
+}
+$('nav').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
+$('mtoday').onclick = () => { view = today().slice(0, 7); render(); };
+
+/* ---------- one line a day ---------- */
+const diaryDay = () => V.diaryDay(M, new Date()), lineOf = d => N.get(d)?.text || '', eveFrom = () => S.eve ?? 20;
+const question = d => L(ASK[V.seed(d) % ASK.length]);
+/** Changes the diary of one day. A day with nothing in it is not kept. */
+async function saveDay(date, patch) {
+  const old = N.get(date), doc = { ...old, id: 'd:' + date, ...patch, at: Date.now() };
+  for (const k of ['text', 'pen', 'tape', 'stamp']) if (doc[k] === undefined || k === 'text' && !doc[k]) delete doc[k];
+  const empty = !['text', 'pen', 'tape', 'stamp'].some(k => k in doc);
+  await db.write([empty ? ['meta', 'delete', doc.id] : ['meta', 'put', doc]]);
+  empty ? N.delete(date) : N.set(date, doc);
+}
+function drawOne() {
+  const d = diaryDay(), now = today(), line = lineOf(d), y = M.shift(d, -1);
+  $('one').hidden = !M.cycleOf(S, d); $('one').className = line ? 'one has' : 'one';
+  $('onet').textContent = d === now ? t('one') : t('oneOn')(dm(d)); $('ones').textContent = line || t('oneSub'); $('oneb').textContent = line ? '' : t('write');
+  $('one').onclick = () => line ? openDay(d) : openWrite(d);
+  // She was not asked last evening: a small card the next day, never a popup in the morning.
+  $('yest').hidden = d !== now || !!lineOf(y) || S.evSeen === y || !M.cycleOf(S, y) || V.isEvening(new Date(), eveFrom());
+  $('yest').innerHTML = `<span>${t('yest')}</span><b>${t('write')}</b>`; $('yest').onclick = () => openWrite(y);
+}
+let W = null;   // the day being written
+const draft = v => { try { if (v === undefined) return JSON.parse(localStorage.getItem('so-draft')); v ? localStorage.setItem('so-draft', JSON.stringify(v)) : localStorage.removeItem('so-draft'); } catch { } };
+function openWrite(date, evening) {
+  const line = lineOf(date), kept = draft(); W = date;
+  $('wma').innerHTML = face('normal'); $('wq').textContent = question(date); $('werr').textContent = ''; $('wtext').placeholder = t('lineh');
+  $('wtime').textContent = evening ? clock() : dm(date); $('wtext').value = kept?.[0] === date ? kept[1] : line; $('wlater').textContent = t(evening ? 'later' : 'cancel');
+  $('write').showModal(); evening ? $('wma').focus() : $('wtext').focus();
+}
+// What is typed survives a closed app until it is saved.
+$('wtext').oninput = () => { const v = $('wtext').value; draft(v.trim() && v !== lineOf(W) ? [W, v] : null); };
+$('wlater').onclick = () => { if (lineOf(W)) draft(null); $('write').close(); };
+$('wf').onsubmit = async e => {
+  e.preventDefault(); const date = W, old = lineOf(date), text = $('wtext').value.trim().replace(/\n{2,}/g, '\n');
+  if (!text && !old) return $('wtext').focus();
+  try { await saveDay(date, { text }); } catch { $('werr').textContent = t('saveErr'); return; }
+  draft(null); navigator.storage?.persist?.().catch(() => { }); $('write').close(); noise('write'); render();
+  if (!text) return toast(t('lineGone'), { undo: () => saveDay(date, { text: old }) });
+  if ($('day').open) { toast(t('lineSaved')); drawDay(); } else openDay(date);
+};
+
+/* ---------- one day, a page of the diary ---------- */
+async function openDay(d) { cur = d; $('tray').hidden = true; await drawDay(); if (!$('day').open) $('day').showModal(); $('day').scrollTop = 0; }
 let dayRun = 0;
 async function drawDay() {
   const run = ++dayRun, now = today(), list = onDay(cur), d = M.parse(cur), sum = M.spent(list), f = fixedSum(list), l = limit(cur), big = new Map();
   for (const e of list) if (T.has(e.id)) big.set(e.id, (await db.get('photos', e.id))?.data || T.get(e.id));
   if (run !== dayRun) return;
-  $('dt').textContent = t('d')(t('wdl')[d.getDay()], d.getDate(), d.getMonth() + 1);
-  $('dnext').style.visibility = cur >= now ? 'hidden' : '';
-  const over = l && sum > l.limit;
-  $('dbody').innerHTML = `<div class="tot"><div class="m"><span class="hand">${t('total')}</span><span class="${over ? 'bad' : ''}">${money(sum)}</span></div>
-    <div class="s">${l ? `<span>${t('lim')} ${money(l.limit)}</span><span class="${over ? 'bad' : ''}">${over ? t('over') : t('left')} ${money(Math.abs(l.limit - sum))}</span>` : `<span>${t('nolimit')}</span>`}</div>${f ? `<div class="s"><span>${t('fx')}</span><span>${money(f)}</span></div>` : ''}</div>`
-    + (list.length ? `<div class="line">${list.map(e => `<button class="it" data-id="${esc(e.id)}" style="${color(e.icon)};--r:${+e.rot || 0}deg"><span class="dot"></span><span class="card"><span class="pic${big.has(e.id) && !e.cut ? ' sq' : ''}">${big.has(e.id) ? `<img src="${esc(big.get(e.id))}" alt="">` : draw1(e.icon)}</span><span class="inf"><span class="tm">${ICON.clock}${esc(e.time)}</span><span class="nm hand">${esc(e.name || t('k')[e.icon] || '')}${e.fixed || e.name ? `<small>${e.fixed ? t('fx') : t('k')[e.icon]}</small>` : ''}</span><span class="tag">${num(e.amount)}</span></span></span></button>`).join('')}</div>`
-      : `<div class="empty"><img src="${FACES[S.nospend[cur] ? 'proud' : 'sleepy']}" alt=""><p class="hand">${S.nospend[cur] ? t('noneOn') : t('noitems')}</p></div>`);
+  const over = l && sum > l.limit, doc = N.get(cur), line = lineOf(cur), look = V.lookOf(cur, doc), isToday = cur === now;
+  $('dnext').style.visibility = cur >= now ? 'hidden' : ''; $('dtoday').hidden = isToday; $('dback').textContent = `‹ ${t('tHome')}`;
+  const stickers = list.map(e => `<button class="stk" data-id="${esc(e.id)}" style="${color(e.icon)};--r:${+e.rot || 0}deg"><span class="pic${big.has(e.id) && !e.cut ? ' sq' : ''}">${big.has(e.id) ? `<img src="${esc(big.get(e.id))}" alt="">` : draw1(e.icon)}</span><span class="ptag"><small>${esc(e.time)} ${esc(e.name || t('k')[e.icon] || '')}${e.fixed ? ` · ${t('fx')}` : ''}</small><b>${money(e.amount)}</b></span></button>`).join('');
+  const mark = look.stamp == null ? '' : `<span class="stamp">${V.stamp(look.stamp, t('stampWords'))}</span>`;
+  const memo = line ? L(MEMO[isToday ? 0 : 1 + V.seed(cur) % 2]) : '';
+  $('dbody').innerHTML = `<div class="dhead"><div><h2 class="date" id="dt">${t('dh')(d.getDate(), d.getMonth() + 1)}</h2><p>${t('dw')(t('wdl')[d.getDay()], d.getFullYear())}</p></div><span class="deco">${V.pagePicture(cur)}</span></div>
+    <button class="story${line ? '' : ' none'}" id="story" style="${V.pen(lang, look.pen)}"><i class="tape t${look.tape}"></i>${line ? esc(line) : `${esc(question(cur))}<small>${t('putLine')}</small>`}</button>`
+    + (list.length || mark ? `<div class="stks">${stickers}${mark}</div>` : '')
+    + (S.nospend[cur] && !sum ? `<p class="zero">${ICON.heart}${t('noneOn')}</p>` : '')
+    + `<div class="dsum"><span>${t(isToday ? 'dayToday' : 'daySum')} <b class="${over ? 'bad' : ''}">${money(sum)}</b></span><span class="${over ? 'bad' : ''}">${l ? `${over ? t('over') : t('left')} ${money(Math.abs(l.limit - sum))}` : t('nolimit')}</span></div>`
+    + (l ? `<div class="crayon"><i class="${M.mood(sum, l.limit)}" style="width:${l.limit ? Math.min(100, sum / l.limit * 100) : sum ? 100 : 0}%"></i></div><p class="dlim">${t('lim')} ${money(l.limit)}${f ? ` · ${t('fx')} ${money(f)}` : ''}</p>` : f ? `<p class="dlim">${t('fx')} ${money(f)}</p>` : '')
+    + (memo ? `<div class="memo"><div class="ma">${face(isToday ? 'normal' : 'proud')}</div><p><b>${t('memoBy')}</b>${memo}</p></div>` : '');
   $('dnone').hidden = list.some(e => !e.fixed) || S.nospend[cur] || !l;
+  if (!$('tray').hidden) drawTray();
 }
+$('dtoday').onclick = () => { cur = today(); noise('page'); drawDay(); $('day').scrollTop = 0; };
+// Decorating: a page is already dressed, this only changes it. Each tap is saved at once.
+let before = null;
+function drawTray() {
+  const look = V.lookOf(cur, N.get(cur)), on = b => ` aria-pressed="${b}"`;
+  $('tbody').innerHTML = `<p>${t('pen')}</p><div class="opts">${V.PENS[lang].map((_, i) => `<button data-pen="${i}"${on(i === look.pen)} style="${V.pen(lang, i)}">${t('penWord')}</button>`).join('')}</div>`
+    + `<p>${t('tape')}</p><div class="opts">${Array.from({ length: V.TAPES }, (_, i) => `<button data-tape="${i}"${on(i === look.tape)} aria-label="${t('tape')} ${i + 1}"><i class="tape t${i}"></i></button>`).join('')}</div>`
+    + `<p>${t('stamp')}</p><div class="opts">${Array.from({ length: V.STAMPS }, (_, i) => `<button data-stamp="${i}"${on(i === look.stamp)} aria-label="${t('stamp')} ${i + 1}">${V.stamp(i, t('stampWords'))}</button>`).join('')}<button data-stamp="none"${on(look.stamp === null)}>${t('noStamp')}</button></div>`;
+}
+$('ddeco').onclick = () => { before = N.get(cur) || {}; $('tray').hidden = false; $('dbtns').hidden = true; drawTray(); };
+const closeTray = () => { $('tray').hidden = true; $('dbtns').hidden = false; };
+$('tdone').onclick = closeTray;
+const decorate = async p => { try { await saveDay(cur, p); } catch { return toast(t('saveErr')); } drawDay(); };
+$('tundo').onclick = () => decorate({ pen: before.pen, tape: before.tape, stamp: before.stamp });
+$('tbody').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const { pen, tape, stamp } = b.dataset;
+  if (pen) decorate({ pen: +pen }); if (tape) { noise('stick'); decorate({ tape: +tape }); } if (stamp) { if (stamp !== 'none') noise('stamp'); decorate({ stamp: stamp === 'none' ? null : +stamp }); }
+};
 $('dnone').onclick = async () => {
   S.nospend[cur] = true; await db.write([saveState()]); render(); toast(t('noneOn'), { face: 'proud' });
 };
@@ -337,9 +425,9 @@ $('ef').onsubmit = async ev => {
     } catch (x) { S = prevState; throw x; }
     E = list; D.thumb ? T.set(e.id, D.thumb) : T.delete(e.id);
     navigator.storage?.persist?.().catch(() => { });
-    shot = null; $('form').close(); view = date.slice(0, 7); if ($('day').open) cur = date; render(); showToday();
+    shot = null; $('form').close(); view = date.slice(0, 7); if ($('day').open) cur = date; else if (!old) tab = 'home'; render(); showToday();
     const after = M.spent(onDay(date));
-    if (old || e.fixed || date !== now || !l || after <= before) toast(t('saved')); else react(before, after, l, first, e);
+    if (old || e.fixed || date !== now || !l || after <= before) { if (!old) noise('stick'); toast(t('saved')); } else react(before, after, l, first, e);
   } catch (x) { console.warn(x); $('err').textContent = t('saveErr'); } finally { busy = false; }
 };
 // Late in the month today's square can be under the button at the bottom.
@@ -354,7 +442,7 @@ function react(before, after, l, first, e) {
     p = is === 'half' && was !== 'half' ? pick('half') : first ? pick('first') : null;
     toast(p ? p.text : t('saved'), p ? { face: e.icon === 'food' && p.face === 'normal' ? 'eat' : p.face } : {});
   }
-  if (p?.id && S.auto) speak(p.id);
+  if (p?.id && S.auto) speak(p.id); else noise('stick');   // never both at once
 }
 $('del').onclick = async () => {
   const e = E.find(x => x.id === D.id), photo = await db.get('photos', e.id), thumb = T.get(e.id);
@@ -385,7 +473,6 @@ const blank = () => ({ id: 'state', salary: 0, savings: 0, payday: 1, bills: [],
 /* ---------- settings ---------- */
 function drawSettings() {
   const c = M.cycleOf(S, today()); if (c?.first != null) $('firstl').textContent = t('first')(dm(c.start)).replace('{u}', unit());
-  $('curbox').hidden = lang !== 'ko' && !won(); $('cur').value = won() ? 'KRW' : 'VND';
   const l = limit(today());
   $('sum').innerHTML = l ? `<div class="m"><span class="hand">${t('perDay')}</span><span>${money(l.limit)}</span></div><div class="s"><span>${l.short ? t('shortBy') : t('freeNow')}</span><span>${money(l.short || l.left)}</span></div><div class="s"><span>${t('untilPay')}</span><span>${t('days')(l.days)}</span></div>` : '';
   $('bakh').textContent = t('backuph') + (S.backupAt ? ' ' + t('last')(dm(S.backupAt)) : '');
@@ -394,7 +481,7 @@ function openSettings() {
   const c = M.cycleOf(S, today());
   $('salary').value = num(S.salary); $('savings').value = S.savings ? num(S.savings) : ''; $('payday').value = S.payday;
   $('firstbox').hidden = c?.first == null; if (c?.first != null) { $('first').value = num(c.first); }
-  $('auto').checked = S.auto; $('loud').checked = S.loud; $('lang').value = lang; $('serr').textContent = $('berr').textContent = '';
+  $('auto').checked = S.auto; $('loud').checked = S.loud; $('sfx').checked = S.sfx ?? true; $('eve').value = eveFrom(); $('lang').value = lang; $('serr').textContent = $('berr').textContent = '';
   $('bak').hidden = PREVIEW; resetBackup(); drawSettings(); $('set').showModal(); $('set').scrollTop = 0;
 }
 $('gear').onclick = $('meter').onclick = openSettings;
@@ -409,10 +496,19 @@ $('sf').onsubmit = async e => {
   try { await db.write([saveState()]); } catch { S = old; return err('saveErr'); }
   $('set').close(); render(); toast(t('saved'));
 };
-for (const k of ['auto', 'loud']) $(k).onchange = () => { S[k] = $(k).checked; db.write([saveState()]).catch(() => { }); };
-function setLang(l) { lang = l; try { localStorage.setItem('so-lang', l); } catch { } words(); if (S?.demo) return restartSample(); if (S) render(); }
-$('lang').onchange = () => setLang($('lang').value);
-$('cur').onchange = async () => { const was = S.cur; S.cur = $('cur').value; try { await db.write([saveState()]); } catch { S.cur = was; $('serr').textContent = t('saveErr'); } words(); render(); };
+$('eve').onchange = () => { S.eve = +$('eve').value; db.write([saveState()]).catch(() => { }); render(); };
+for (const k of ['auto', 'loud', 'sfx']) $(k).onchange = () => { S[k] = $(k).checked; db.write([saveState()]).catch(() => { }); };
+function setLang(l) { lang = l; audio.pause(); fetchVoices(); try { localStorage.setItem('so-lang', l); } catch { } words(); if (S?.demo) return restartSample(); if (S) { S.cur = won() ? 'KRW' : 'VND'; db.write([saveState()]).catch(() => { }); render(); } }
+/** Asks before something that changes the whole book. */
+const confirm2 = (text, yes, no) => new Promise(done => {
+  $('askt').textContent = text; $('askyes').textContent = yes; $('askno').textContent = no; let r = false;
+  $('askyes').onclick = () => { r = true; $('ask').close(); }; $('askno').onclick = () => $('ask').close(); $('ask').onclose = () => done(r); $('ask').showModal();
+});
+$('lang').onchange = async () => {
+  if (S.demo) return setLang($('lang').value);
+  $('lang').value = lang;
+  if (await confirm2(t('langask'), t('langyes'), t('langno'))) { setLang(lang === 'ko' ? 'vi' : 'ko'); $('lang').value = lang; }
+};
 
 /* ---------- monthly bills ---------- */
 // due: not paid yet, by date (open = this pay cycle already has to pay it). paid: the payments of this cycle.
@@ -429,7 +525,7 @@ function drawBills() {
     + paid.map(e => `<div class="brow done">${tile(e.date)}<button type="button" class="bn" data-e="${esc(e.id)}">${esc(e.name)}<small>✓ ${t('paidOn')(dm(e.date))}</small></button><span class="side">${money(e.amount)}</span></div>`).join('')
     || `<div class="empty"><img src="${FACES.normal}" alt=""><p class="hand">${t('bempty')}</p></div>`;
 }
-$('billgo').onclick = $('billset').onclick = () => { $('set').close(); drawBills(); $('billp').showModal(); $('billp').scrollTop = 0; };
+$('billset').onclick = () => { $('set').close(); $('day').close(); go('billp'); };
 let B = null;
 function openBill(b) {
   B = b; $('btitle').textContent = t(b ? 'bedit' : 'bnew'); $('bname').value = b?.name || ''; $('bamount').value = b ? num(b.amount) : ''; $('bday').value = b?.day || 1; $('bdel').hidden = !b; $('bferr').textContent = '';
@@ -468,7 +564,7 @@ $('exp').onclick = async () => {
       S.backupAt = today(); await db.write([saveState()]); resetBackup(); render(); return;
     }
     $('exp').disabled = true; $('exp').textContent = t('making');
-    const parts = [JSON.stringify({ app: 'so-sticker', v: 1, state: S }) + '\n'];
+    const parts = [JSON.stringify({ app: 'so-sticker', v: 1, state: S, days: [...N.values()] }) + '\n'];
     for (const e of E) parts.push(JSON.stringify({ e, thumb: T.get(e.id), photo: T.has(e.id) ? (await db.get('photos', e.id))?.data : undefined }) + '\n');
     // A plain-text file, because the iPhone share sheet accepts it everywhere.
     file = new File(parts, `so-sticker-${today()}.txt`, { type: 'text/plain' });
@@ -485,20 +581,24 @@ function goodState(s) {
   return s && pos(s.salary) && pos(s.savings) && s.payday >= 1 && s.payday <= 31 && Array.isArray(s.bills) && s.bills.every(b => typeof b.id === 'string' && pos(b.amount) && b.day >= 1 && b.day <= 31)
     && Array.isArray(s.cycles) && s.cycles.length && s.cycles.every(c => isDate(c.start) && isDate(c.end) && c.snaps?.every(n => isDate(n.from) && isDate(n.end) && Number.isFinite(n.free)));
 }
+const goodDay = d => typeof d?.id === 'string' && d.id.startsWith('d:') && isDate(d.id.slice(2)) && (d.text === undefined || typeof d.text === 'string');
 $('imp').onchange = $('uimp').onchange = async ev => {
   const f = ev.target.files[0], err = $(ev.target.id === 'uimp' ? 'uerr' : 'berr'); ev.target.value = ''; if (!f) return; err.textContent = '';
   try {
-    let state = null; const list = [], thumbs = new Map(), ops = [['entries', 'clear'], ['thumbs', 'clear'], ['photos', 'clear']];
+    let state = null, days = null; const list = [], thumbs = new Map(), ops = [['entries', 'clear'], ['thumbs', 'clear'], ['photos', 'clear']];
     for await (const line of linesOf(f)) {
       const j = JSON.parse(line);
-      if (!state) { if (j.app !== 'so-sticker' || !goodState(j.state)) throw Error('not ours'); state = { ...blank(), ...j.state, id: 'state', nospend: { ...j.state.nospend } }; continue; }
+      if (!state) { if (j.app !== 'so-sticker' || !goodState(j.state)) throw Error('not ours'); state = { ...blank(), ...j.state, id: 'state', nospend: { ...j.state.nospend } }; if (Array.isArray(j.days)) days = new Map(j.days.filter(goodDay).map(d => [d.id.slice(2), d])); continue; }
       const e = j.e; if (typeof e?.id !== 'string' || !isDate(e.date) || !/^\d\d:\d\d$/.test(e.time) || !(e.amount > 0) || !DRAWINGS[e.icon]) throw Error('bad entry');
       list.push(e); ops.push(['entries', 'put', e]);
       if (isPic(j.thumb)) { thumbs.set(e.id, j.thumb); ops.push(['thumbs', 'put', { id: e.id, data: j.thumb }]); if (isPic(j.photo)) ops.push(['photos', 'put', { id: e.id, data: j.photo }]); }
     }
     if (!state) throw Error('empty');
+    if ((E.length || N.size) && !S?.demo && !await confirm2(t('impAsk'), t('impYes'), t('cancel'))) return;
+    // A backup made before the diary has no lines in it: the ones on this phone then stay.
+    if (days) { for (const d of N.values()) ops.push(['meta', 'delete', d.id]); for (const d of days.values()) ops.push(['meta', 'put', d]); }
     ops.push(['meta', 'put', state]); await db.write(ops);
-    S = state; E = list; T = thumbs; words(); if (M.roll(S, E, today())) await db.write([saveState()]);
+    S = state; if (days) N = days; S.cur = won() ? 'KRW' : 'VND'; E = list; T = thumbs; words(); if (M.roll(S, E, today())) await db.write([saveState()]);
     if ($('setup').open) $('setup').close(); $('set').close(); render(); toast(t('restored'));
   } catch (x) { console.warn(x); err.textContent = t('badFile'); }
 };
@@ -507,11 +607,10 @@ $('imp').onchange = $('uimp').onchange = async ev => {
 const moveMonth = (m, n) => { const [y, k] = m.split('-').map(Number); return M.iso(new Date(y, k - 1 + n, 1)).slice(0, 7); };
 $('prev').onclick = () => { view = moveMonth(view, -1); render(); }; $('next').onclick = () => { view = moveMonth(view, 1); render(); };
 $('sprev').onclick = () => { statMonth = moveMonth(statMonth, -1); drawStats(); }; $('snext').onclick = () => { statMonth = moveMonth(statMonth, 1); drawStats(); };
-// A month that has not come yet can be looked at, but has no statistics.
-$('stats').onclick = () => { const now = today().slice(0, 7); statMonth = view < now ? view : now; drawStats(); $('stat').showModal(); $('stat').scrollTop = 0; };
-$('grid').onclick = async e => { const b = e.target.closest('[data-d]'); if (b) { cur = b.dataset.d; await drawDay(); $('day').showModal(); $('day').scrollTop = 0; } };
-$('dprev').onclick = () => { cur = M.shift(cur, -1); drawDay(); }; $('dnext').onclick = () => { cur = M.shift(cur, 1); drawDay(); };
-$('dbody').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openForm(E.find(x => x.id === b.dataset.id)); };
+$('grid').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { noise('page'); openDay(b.dataset.d); } };
+const turn = n => { cur = M.shift(cur, n); noise('page'); drawDay(); $('day').scrollTop = 0; };
+$('dprev').onclick = () => turn(-1); $('dnext').onclick = () => turn(1); $('day').onclose = closeTray;
+$('dbody').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openForm(E.find(x => x.id === b.dataset.id)); if (e.target.closest('#story')) openWrite(cur); };
 $('add').onclick = () => openForm(); $('dadd').onclick = () => openForm(null, cur === today() ? null : cur);
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => $(b.dataset.close).close();
 $('form').onclose = () => { shot = null; picRun++; $('photo').replaceChildren(); };
@@ -527,11 +626,13 @@ async function seed() {
   const rows = [[0, 'food', 65000, 'Cơm hộp', '11:52', 6500, '도시락'], [0, 'drink', 25000, 'Trà sữa', '14:10', 4800, '밀크티'], [1, 'food', 55000, 'Hủ tiếu', '12:10', 9500, '칼국수'], [1, 'wear', 320000, 'Áo thun', '15:45', 25000, '티셔츠'], [1, 'beauty', 410000, 'Son môi', '20:30', 18000, '립스틱'], [2, 'ride', 40000, '', '08:05', 3000, ''], [2, 'drink', 45000, 'Cà phê', '09:20', 4500, '커피'], [4, 'shop', 180000, 'Đi chợ', '17:30', 32000, '마트'], [5, 'fun', 150000, 'Xem phim', '19:00', 15000, '영화'], [5, 'food', 120000, 'Lẩu', '21:15', 18000, '삼겹살'], [7, 'food', 50000, 'Phở', '07:40', 4000, '김밥'], [9, 'gift', 850000, 'Quà sinh nhật', '16:00', 50000, '생일 선물'], [9, 'drink', 90000, 'Trà sữa', '16:45', 9600, '밀크티'], [12, 'food', 70000, 'Cơm tấm', '12:30', 9000, '덮밥'], [18, 'shop', 230000, 'Đi chợ', '18:10', 41000, '마트']];
   const list = rows.map(([d, icon, amount, name, time, kAmount, kName], i) => ({ id: 'demo' + i, date: M.shift(n, -d), time, amount: pick2(amount, kAmount), name: pick2(name, kName), icon, cut: false, rot: [-5, 4, -2, 5, -4][i % 5], at: i }));
   s.cycles[0].snaps.push({ from: first, free: M.freeMoney(s, list, s.cycles[0]), end: s.cycles[0].end }); M.roll(s, list, n); s.nospend[M.shift(n, -3)] = true; s.praised = n;
-  await db.write([['meta', 'put', s], ...list.map(e => ['entries', 'put', e])]); S = s; E = list;
+  const say = [[1, 'Trà sữa với nhỏ bạn thân, cười đau bụng.', '친구랑 밀크티 마시면서 배 아프게 웃었다.'], [2, 'Trời mưa, nằm nghe nhạc cả buổi tối.', '비 오는 날, 저녁 내내 음악만 들었다.'], [7, 'Hoàng hôn hôm nay đẹp quá trời.\nHôm nay mình giỏi lắm!', '퇴근길 노을이 진짜 예뻤다.\n오늘의 나, 수고했어!'], [9, 'Sinh nhật nhỏ bạn. Nó thích quà lắm!', '친구 생일. 선물 받고 엄청 좋아했다!']];
+  const days = say.map(([d, vi, k]) => ({ id: 'd:' + M.shift(n, -d), text: pick2(vi, k), at: 0 }));
+  await db.write([['meta', 'put', s], ...list.map(e => ['entries', 'put', e]), ...days.map(d => ['meta', 'put', d])]); S = s; E = list; N = new Map(days.map(d => [d.id.slice(2), d]));
 }
-const wipe = () => db.write([['entries', 'clear'], ['thumbs', 'clear'], ['photos', 'clear'], ['meta', 'delete', 'state']]);
-async function restartSample() { await wipe(); T = new Map(); await seed(); words(); render(); $('set').close(); }
-$('wipe').onclick = async () => { await wipe(); S = null; E = []; T = new Map(); $('sample').hidden = true; words(); openSetup(); };
+const wipe = () => db.write([['entries', 'clear'], ['thumbs', 'clear'], ['photos', 'clear'], ['meta', 'clear']]);
+async function restartSample() { await wipe(); T = new Map(); N = new Map(); await seed(); words(); render(); $('set').close(); }
+$('wipe').onclick = async () => { await wipe(); S = null; E = []; T = new Map(); N = new Map(); $('sample').hidden = true; words(); openSetup(); };
 
 /* ---------- start, and every return to the app ---------- */
 let lastDay = today();
@@ -541,18 +642,22 @@ async function wake() {
   if (lastDay !== now) { if (view === lastDay.slice(0, 7)) view = now.slice(0, 7); lastDay = now; }
   const y = M.shift(now, -1), n = S.praised === now || document.querySelector('dialog[open]') ? 0 : M.streak(S, E, y, now);
   if (n) { S.praised = now; dirty = true; }
+  const d = diaryDay(), ask = V.isEvening(new Date(), eveFrom()) && !lineOf(d) && S.evSeen !== d && M.cycleOf(S, d) && !document.querySelector('dialog[open]'), p = n && pick(n >= 3 ? 'streak' : 'kept', n);
+  if (ask) { S.evSeen = d; dirty = true; if (p) praise = { ...p, day: now }; }   // the praise waits in the speech bubble
   if (dirty) await db.write([saveState()]).catch(() => { });
   render();
-  if (n) popup(pick(n >= 3 ? 'streak' : 'kept', n), true, n > 1 ? t('streak')(n) : '');
+  if (ask) openWrite(d, true); else if (n) popup(p, true, n > 1 ? t('streak')(n) : '');
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) audio.pause(); else if (!$('form').open) wake(); });
 
 words(); await db.open();
 S = await db.get('meta', 'state') || null; E = await db.all('entries'); T = new Map((await db.all('thumbs')).map(x => [x.id, x.data]));
+N = new Map((await db.all('meta')).filter(x => x.id.startsWith('d:')).map(x => [x.id.slice(2), x]));
 if (!S && PREVIEW) await seed();
+if (S) S.cur = won() ? 'KRW' : 'VND';   // only decides how the daily limit is rounded
 words();
 if (S) { await wake(); showToday(); } else {
   openSetup();
   if (IOS && !HOME_APP) { $('ima').innerHTML = face('cheer'); $('install').showModal(); }
 }
-if (!PREVIEW && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+if (!PREVIEW && 'serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => { }); fetchVoices(); }

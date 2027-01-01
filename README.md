@@ -7,5 +7,7 @@
 - `words.js`: 화면 문구. 한국어와 베트남어를 나란히 둔다. 주소 뒤에 `?lang=ko`를 붙이면 한국어로 열리고 그대로 기억한다(`manifest-ko.webmanifest`는 한국어 설치용).
 - `album.js`: 한 달 스티커를 이미지 한 장으로 그리기.
 - `cut.js`: 사진에서 물건 오리기. `vendor/`는 MediaPipe tasks-vision 0.10.21과 magic_touch 모델(float32). 1.x 버전은 다른 모델 파일이 필요하다.
-- `voice/`: Piper vi_VN-vivos-x_low 58번 목소리로 만든 시험용 음성. VIVOS 데이터 CC BY-NC-SA 4.0(비영리).
+- `voice/vi/`, `voice/ko/`: AI로 만든 언니 목소리. 베트남어는 VieNeu-TTS v3 Turbo(Apache-2.0)의 남부 여성 기본 목소리 Mỹ Duyên, 한국어는 Supertonic 3(OpenRAIL-M)의 기본 목소리 F2. 앱 설정에 AI 음성이라고 적어 둬야 한다.
+- `diary.js`: 다이어리 글꼴, 테이프, 도장, 저녁 시간 규칙. `sfx.js`: 직접 만든 종이 소리.
+- 다이어리 글은 IndexedDB `meta`에 `d:날짜`로 저장한다. 데이터베이스 번호를 올리지 않아서 예전 버전으로 되돌려도 열린다.
 - `sw.js`: 인터넷 없이 열기. 그림, 목소리, 글꼴을 바꾸면 안의 번호를 올린다.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Sổ sticker chi tiêu</title>
-<meta name="claude:search" content="A Vietnamese pocket-money diary. Purchases are cut out of photos as stickers on a monthly calendar and a timeline of the day, a daily limit is worked out from the salary, and a cartoon woman who speaks like a mother praises or scolds. Cream paper, strawberry-milk pink and butter yellow. Also called an expense tracker or spending log.">
+<meta name="claude:search" content="A Vietnamese pocket-money diary. Purchases are cut out of photos as stickers on a monthly calendar and a timeline of the day, a daily limit is worked out from the salary, and a cartoon woman who speaks like an older sister praises or teases. Cream paper, strawberry-milk pink and butter yellow. Also called an expense tracker or spending log.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffc9d6">
 <meta name="robots" content="noindex,nofollow">
@@ -14,48 +14,60 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<main>
+<main id="home">
   <div class="note" id="sample" hidden><span data-t="sample"></span><button id="wipe" data-t="wipe"></button></div>
   <div class="note" id="nosave" hidden><span data-t="nosave"></span></div>
   <div class="top">
-    <div class="bar"><h1 data-t="app"></h1><span class="tools"><button class="ic" id="stats"></button><button class="ic" id="gear"></button></span></div>
+    <div class="bar"><h1 data-t="app"></h1><span class="tools"><button class="ic" id="gear"></button></span></div>
     <div class="today"><button class="ma" id="ma"></button><p class="bub hand" id="say"></p></div>
     <button class="meter" id="meter"></button>
   </div>
   <div class="note" id="tip" hidden><span></span><button></button></div>
-  <button class="billgo" id="billgo"></button>
+  <button class="one" id="one"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 33l3-10L28 5l7 7-18 18z" fill="#ffd65c" stroke="#54352f" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 9l7 7" stroke="#54352f" stroke-width="2.5"/></svg><span class="ot"><b id="onet"></b><span id="ones"></span></span><em id="oneb"></em></button>
+  <button class="yest" id="yest"></button>
   <section class="cal">
     <div class="bar"><button class="ic" id="prev"></button><h2 id="mon"></h2><button class="ic" id="next"></button></div>
     <p class="sum" id="msum"></p>
+    <button class="chip mid" id="mtoday" data-t="toToday"></button>
     <div class="grid" id="wds"></div>
     <div class="grid" id="grid"></div>
     <button class="btn w" id="album" data-t="album"></button>
   </section>
 </main>
-<div class="fab"><button class="big" id="add" data-t="add"></button></div>
 
-<dialog id="day" class="page">
-  <div class="bar"><button class="ic" id="dprev"></button><h2 id="dt"></h2><button class="ic" id="dnext"></button></div>
-  <div id="dbody"></div>
-  <button class="big y" id="dnone" data-t="none"></button>
-  <button class="big" id="dadd" data-t="add"></button>
-  <button class="big w" data-close="day" data-t="back"></button>
-</dialog>
-
-<dialog id="stat" class="page">
+<section id="stat" class="tabp" hidden>
   <div class="bar"><button class="ic" id="sprev"></button><h2 id="st"></h2><button class="ic" id="snext"></button></div>
   <div id="sbody"></div>
-  <button class="big w" data-close="stat" data-t="back"></button>
-</dialog>
+</section>
 
-<dialog id="billp" class="page">
-  <div class="bar"><h2 data-t="bills"></h2><button class="ic" data-close="billp"></button></div>
+<section id="billp" class="tabp" hidden>
+  <h2 data-t="bills"></h2>
   <div class="two sums" id="bsum"></div>
   <div id="bills"></div>
   <button class="big" id="badd" data-t="badd"></button>
-  <button class="big w" data-close="billp" data-t="back"></button>
   <p class="hint" data-t="billsh"></p>
+</section>
+
+<nav id="nav">
+  <button data-tab="home"></button><button data-tab="stat"></button><button id="add"></button><button data-tab="billp"></button>
+</nav>
+
+<dialog id="day" class="book">
+  <div class="bar"><button class="ic" id="dprev"></button><span class="dchips"><button class="chip" data-close="day" id="dback"></button><button class="chip on" id="dtoday" data-t="toToday"></button></span><button class="ic" id="dnext"></button></div>
+  <div id="dbody"></div>
+  <div class="dbtns" id="dbtns"><button class="btn" id="ddeco" data-t="deco"></button><button class="btn w" id="dadd" data-t="add"></button></div>
+  <button class="btn w" id="dnone" data-t="none"></button>
+  <div id="tray" hidden><div class="bar"><h2 data-t="deco"></h2><span class="tools"><button class="link" id="tundo" data-t="asBefore"></button><button class="btn" id="tdone" data-t="done"></button></span></div><div id="tbody"></div></div>
 </dialog>
+
+<dialog id="write"><form id="wf" novalidate>
+  <i class="tape t0"></i><span class="time" id="wtime"></span>
+  <div class="ask"><div class="ma" id="wma" tabindex="-1"></div><p class="hand" id="wq"></p></div>
+  <textarea id="wtext" maxlength="160" rows="3" aria-labelledby="wq"></textarea>
+  <p class="err" id="werr" role="alert"></p>
+  <button class="big" data-t="save"></button>
+  <button type="button" class="link mid" id="wlater"></button>
+</form></dialog>
 
 <dialog id="sheet" class="page">
   <div class="bar"><h2 id="shtitle"></h2><button class="ic" data-close="sheet"></button></div>
@@ -128,10 +140,10 @@
   <div class="lab" data-t="voice"></div><p class="hint" data-t="voiceh"></p>
   <label class="chk"><input type="checkbox" id="auto"><span data-t="auto"></span></label>
   <label class="chk"><input type="checkbox" id="loud"><span data-t="loud"></span></label>
+  <label class="chk"><input type="checkbox" id="sfx"><span data-t="sfx"></span></label>
+  <label class="f" for="eve" data-t="eve"></label><select class="in" id="eve"></select><p class="hint" data-t="eveh"></p>
   <label class="f" for="lang" data-t="lang"></label>
   <select class="in" id="lang"><option value="vi">Tiếng Việt</option><option value="ko">한국어</option></select>
-  <div id="curbox"><label class="f" for="cur" data-t="cur"></label>
-    <select class="in" id="cur"><option value="KRW" data-t="KRW"></option><option value="VND" data-t="VND"></option></select><p class="hint" data-t="curh"></p></div>
   <div id="bak"><div class="lab" data-t="backup"></div><p class="hint" id="bakh"></p>
     <button type="button" class="btn" id="exp" data-t="exp"></button>
     <input class="sr" type="file" id="imp"><label class="btn w" for="imp" data-t="imp"></label>
@@ -158,6 +170,8 @@
   <p class="err" id="perr" role="alert"></p>
   <button class="big" data-t="paid"></button>
 </form></dialog>
+
+<dialog id="ask"><p id="askt"></p><button class="big" id="askyes"></button><button class="big w" id="askno"></button></dialog>
 
 <dialog id="nag"><div class="ma" id="nma"></div><div class="bub hand"><p id="nsay"></p><p id="nsum"></p></div>
   <button class="hear" id="hear"></button><button class="big y" id="nok"></button></dialog>
