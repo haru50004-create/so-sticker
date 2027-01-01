@@ -19,6 +19,7 @@ const lastDayBeforePay = (date, payday) => { let d = date; while (!isMonthDay(sh
  first  = the money left when the app was first used mid-cycle (null in a full cycle).
  snaps  = the money free for daily spending, from that date on. Changing the salary or a bill adds a snap
           from today, so the limits (and hearts) of past days stay as they were.
+ income: [{id, date, name, amount}], money besides the salary; it is added to the cycle it came in.
  entries: {date, amount, fixed, bill, cycle, ...}; a paid bill is an entry with fixed = true.
 */
 export const firstCycle = (date, payday, first) => ({ start: date, end: lastDayBeforePay(date, payday), first: isMonthDay(date, payday) ? null : first, snaps: [] });
@@ -36,12 +37,13 @@ export const unpaid = (s, entries, c) => s.bills.filter(b => dueDate(c, b) && !p
 export function freeMoney(s, entries, c) {
   const paid = entries.filter(e => e.fixed && e.cycle === c.start).reduce((a, e) => a + e.amount, 0);
   const waiting = unpaid(s, entries, c).reduce((a, b) => a + b.amount, 0);
-  return (c.first ?? s.salary - s.savings) - paid - waiting;
+  const extra = (s.income || []).filter(i => i.date >= c.start && i.date <= c.end).reduce((a, i) => a + i.amount, 0);
+  return (c.first ?? s.salary - s.savings) + extra - paid - waiting;
 }
 /** Call after any change to salary, savings, bills or paid bills. */
 export function refresh(s, entries, today) {
   const c = cycleOf(s, today); if (!c) return;
-  const free = freeMoney(s, entries, c), last = c.snaps.at(-1);
+  const free = freeMoney(s, entries, c), last = c.snaps.at(-1); c.saving = s.savings;
   if (last && last.free === free && last.end === c.end) return;
   if (last?.from === today) Object.assign(last, { free, end: c.end });
   else c.snaps.push({ from: last ? today : c.start, free, end: c.end });
@@ -50,7 +52,7 @@ export function refresh(s, entries, today) {
 export function roll(s, entries, today) {
   let added = false;
   while (s.cycles.length && s.cycles.at(-1).end < today) {
-    const start = shift(s.cycles.at(-1).end, 1), c = { start, end: lastDayBeforePay(start, s.payday), first: null, snaps: [] };
+    const start = shift(s.cycles.at(-1).end, 1), c = { start, end: lastDayBeforePay(start, s.payday), first: null, saving: s.savings, snaps: [] };
     s.cycles.push(c); c.snaps.push({ from: start, free: freeMoney(s, entries, c), end: c.end }); added = true;
   }
   return added;

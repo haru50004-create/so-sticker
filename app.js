@@ -4,6 +4,7 @@ import { FACES, SPOKEN, VOICED, BUBBLES, ASK, MEMO } from './ma.js';
 import * as V from './diary.js';
 import * as sfx from './sfx.js';
 import * as M from './money.js';
+import * as Y from './months.js';
 import * as db from './store.js';
 import { cut, ready as cutter } from './cut.js';
 import { album } from './album.js';
@@ -35,7 +36,7 @@ const L = pair => pair[lang === 'ko' ? 1 : 0];
 const won = () => lang === 'ko', unit = () => won() ? '원' : '₫';
 // Amounts: 65.000 ₫ and 65k in Vietnamese, 65,000원 and 6.5만 in Korean.
 const num = n => lang === 'ko' ? M.num(n).replaceAll('.', ',') : M.num(n);
-const money = n => num(n) + (lang === 'ko' ? '' : ' ') + unit();
+const money = n => num(n) + (lang === 'ko' ? '' : '\u00a0') + unit();
 const short = n => lang !== 'ko' ? M.short(n) : n < 1e4 ? num(n) : num(Math.floor(n / 1e4)) + (n < 1e6 && Math.floor(n % 1e4 / 1e3) ? '.' + Math.floor(n % 1e4 / 1e3) : '') + '만';
 const dm = s => { const d = M.parse(s); return t('dm')(d.getDate(), d.getMonth() + 1); };
 const dayName = n => n === 31 ? t('last31') : t('dayN')(n);
@@ -83,6 +84,8 @@ const onDay = d => E.filter(e => e.date === d).sort((a, b) => a.time < b.time ? 
 const inMonth = m => E.filter(e => e.date.startsWith(m));
 const fixedSum = l => l.reduce((a, e) => a + (e.fixed ? e.amount : 0), 0);
 const limit = d => M.limitOn(S, E, d);
+// The bills that fall on this day and are not paid yet.
+const dueOn = d => { const c = M.cycleOf(S, today()); return S.bills.filter(b => M.isPayday(d, b.day) && !(d >= c.start && d <= c.end && M.paidEntry(E, c, b))); };
 const saveState = () => ['meta', 'put', S];
 
 function words() {
@@ -90,8 +93,8 @@ function words() {
   $('manifest').href = lang === 'ko' ? 'manifest-ko.webmanifest' : 'manifest.webmanifest'; $('homename').content = t('appShort');
   for (const i of document.querySelectorAll('.money input')) { if (i.value) i.value = num(digits(i.value)); if (i.dataset.vnd) i.placeholder = num(+(won() ? i.dataset.krw : i.dataset.vnd)); }
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
-  for (const id of ['prev', 'dprev', 'sprev']) { $(id).innerHTML = ICON.prev; $(id).ariaLabel = t('prev'); }
-  for (const id of ['next', 'dnext', 'snext']) { $(id).innerHTML = ICON.next; $(id).ariaLabel = t('next'); }
+  for (const id of ['prev', 'dprev', 'sprev', 'fprev']) { $(id).innerHTML = ICON.prev; $(id).ariaLabel = t('prev'); }
+  for (const id of ['next', 'dnext', 'snext', 'fnext']) { $(id).innerHTML = ICON.next; $(id).ariaLabel = t('next'); }
   for (const b of document.querySelectorAll('.ic[data-close]')) { b.innerHTML = ICON.close; b.ariaLabel = t('close'); }
   $('gear').innerHTML = ICON.gear; $('gear').ariaLabel = t('settings'); $('add').innerHTML = ICON.plus; $('add').ariaLabel = t('add');
   for (const b of document.querySelectorAll('[data-tab]')) b.innerHTML = ICON[b.dataset.tab] + `<span>${t({ home: 'tHome', stat: 'tStat', billp: 'tBill', five: 'tFive' }[b.dataset.tab])}</span>`;
@@ -124,7 +127,7 @@ function tip() {
   // On the last day of a month and the first three of the next: look back at its stickers.
   const m = +now.slice(8) <= 3 ? moveMonth(now.slice(0, 7), -1) : M.shift(now, 1).endsWith('-01') ? now.slice(0, 7) : null;
   if (m && S.sheetSeen !== m && stickers(m).length >= 5) return [t('shtip')(+m.slice(5)), t('shgo'), () => openSheet(m)];
-  if (!PREVIEW && E.length > 5 && M.daysBetween(S.backupAt || S.cycles[0].start, now) >= 30) return [t('bakTip'), t('bakGo'), () => { openSettings(); $('bak').scrollIntoView(); }];
+  if (!PREVIEW && E.length > 5 && M.daysBetween(S.backupAt || S.cycles[0].start, now) >= (N.size ? 14 : 30)) return [t('bakTip'), t('bakGo'), () => { openSettings(); $('bak').scrollIntoView(); }];
 }
 function mini(e) {
   const p = T.get(e.id);
@@ -147,23 +150,24 @@ function render() {
   $('msum').textContent = `${view === now.slice(0, 7) ? t('month') : t('m')(y, mo)}: ${money(M.spent(month) + fx)}${fx ? ` (${t('mfx')} ${money(fx)})` : ''}`;
   let h = '<i></i>'.repeat((new Date(y, mo - 1, 1).getDay() + 7 - firstDay()) % 7);
   for (let d = 1, n = new Date(y, mo, 0).getDate(); d <= n; d++) {
-    const k = `${view}-${String(d).padStart(2, '0')}`, list = onDay(k), sp = M.spent(list), f = fixedSum(list), r = M.dayResult(S, E, k, now), v = sp || f;
-    h += `<button class="day${k === now ? ' now' : ''}${r === 'over' ? ' over' : ''}" data-d="${k}"${k > now ? ' disabled' : ''} aria-label="${d}/${mo}${v ? ', ' + money(v) : ''}${r === 'kept' ? ' ♥' : ''}${lineOf(k) ? ' ✎' : ''}"><span class="n${lineOf(k) ? ' w' : ''}">${d}</span>${r === 'kept' ? ICON.heart : ''}<span class="pile n${Math.min(3, list.length)}">${list.slice(-3).map(mini).join('')}</span><span class="amt${sp ? '' : ' fx'}">${v ? short(v) : ''}</span></button>`;
+    const k = `${view}-${String(d).padStart(2, '0')}`, list = onDay(k), sp = M.spent(list), f = fixedSum(list), r = M.dayResult(S, E, k, now), v = sp || f, due = k >= now && dueOn(k).length;
+    h += `<button class="day${k === now ? ' now' : ''}${r === 'over' ? ' over' : ''}${k > now ? ' fut' : ''}" data-d="${k}" aria-label="${d}/${mo}${v ? ', ' + money(v) : ''}${r === 'kept' ? ' ♥' : ''}${lineOf(k) ? ' ✎' : ''}${due ? ', ' + t('dueOn') : ''}"><span class="n${lineOf(k) ? ' w' : ''}">${d}</span>${r === 'kept' ? ICON.heart : ''}${due ? `<span class="duem">${draw1('bill')}</span>` : ''}<span class="pile n${Math.min(3, list.length)}">${list.slice(-3).map(mini).join('')}</span><span class="amt${sp ? '' : ' fx'}">${v ? short(v) : ''}</span></button>`;
   }
-  $('grid').innerHTML = h; $('album').hidden = !stickers(view).length;
+  $('grid').innerHTML = h;
   if ($('day').open) drawDay(); if ($('set').open) drawSettings(); drawTab();
 }
 
 /* ---------- the tabs at the bottom ---------- */
-const TABS = ['home', 'stat', 'billp'];
+const TABS = ['home', 'stat', 'billp', 'five'];
 function drawTab() {
   for (const k of TABS) $(k).hidden = k !== tab;
   for (const b of document.querySelectorAll('[data-tab]')) b.ariaCurrent = b.dataset.tab === tab ? 'page' : null;
-  if (tab === 'stat') drawStats(); if (tab === 'billp') drawBills();
+  if (tab === 'stat') drawStats(); if (tab === 'billp') drawBills(); if (tab === 'five') drawFive();
 }
 function go(k) {
   const now = today().slice(0, 7), again = tab === k;
   if (k === 'home') view = now; if (k === 'stat' && (!again || statMonth === null)) statMonth = view < now ? view : now;
+  if (k === 'five') fiveDate = diaryDay();
   if (!again) noise('page'); tab = k; render(); scrollTo(0, 0);
 }
 $('nav').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
@@ -217,18 +221,20 @@ async function drawDay() {
   for (const e of list) if (T.has(e.id)) big.set(e.id, (await db.get('photos', e.id))?.data || T.get(e.id));
   if (run !== dayRun) return;
   const over = l && sum > l.limit, doc = N.get(cur), line = lineOf(cur), look = V.lookOf(cur, doc), isToday = cur === now;
-  $('dnext').style.visibility = cur >= now ? 'hidden' : ''; $('dtoday').hidden = isToday; $('dback').textContent = `‹ ${t('tHome')}`;
+  const fut = cur > now, due = cur >= now ? dueOn(cur) : [];
+  $('dnext').style.visibility = isToday ? 'hidden' : ''; for (const k of ['ddeco', 'dadd']) $(k).hidden = fut; $('dtoday').hidden = isToday; $('dback').textContent = `‹ ${t({ stat: 'tStat', billp: 'tBill', five: 'tFive' }[tab] || 'tHome')}`;
   const stickers = list.map(e => `<button class="stk" data-id="${esc(e.id)}" style="${color(e.icon)};--r:${+e.rot || 0}deg"><span class="pic${big.has(e.id) && !e.cut ? ' sq' : ''}">${big.has(e.id) ? `<img src="${esc(big.get(e.id))}" alt="">` : draw1(e.icon)}</span><span class="ptag"><small>${esc(e.time)} ${esc(e.name || t('k')[e.icon] || '')}${e.fixed ? ` · ${t('fx')}` : ''}</small><b>${money(e.amount)}</b></span></button>`).join('');
   const mark = look.stamp == null ? '' : `<span class="stamp">${V.stamp(look.stamp, t('stampWords'))}</span>`;
   const memo = line ? L(MEMO[isToday ? 0 : 1 + V.seed(cur) % 2]) : '';
   $('dbody').innerHTML = `<div class="dhead"><div><h2 class="date" id="dt">${t('dh')(d.getDate(), d.getMonth() + 1)}</h2><p>${t('dw')(t('wdl')[d.getDay()], d.getFullYear())}</p></div><span class="deco">${V.pagePicture(cur)}</span></div>
-    <button class="story${line ? '' : ' none'}" id="story" style="${V.pen(lang, look.pen)}"><i class="tape t${look.tape}"></i>${line ? esc(line) : `${esc(question(cur))}<small>${t('putLine')}</small>`}</button>`
+    ${fut ? `<p class="story none" style="${V.pen(lang, 0)}"><i class="tape t${look.tape}"></i>${t('futDay')}</p>` : ''}${due.length ? `<div class="dues"><b>${t('dueOn')}</b>${due.map(b => `<span>${esc(b.name)}<em>${money(b.amount)}</em></span>`).join('')}</div>` : ''}
+    ${fut ? '' : `<button class="story${line ? '' : ' none'}" id="story" style="${V.pen(lang, look.pen)}"><i class="tape t${look.tape}"></i>${line ? esc(line) : `${esc(question(cur))}<small>${t('putLine')}</small>`}</button>`}`
     + (list.length || mark ? `<div class="stks">${stickers}${mark}</div>` : '')
     + (S.nospend[cur] && !sum ? `<p class="zero">${ICON.heart}${t('noneOn')}</p>` : '')
-    + `<div class="dsum"><span>${t(isToday ? 'dayToday' : 'daySum')} <b class="${over ? 'bad' : ''}">${money(sum)}</b></span><span class="${over ? 'bad' : ''}">${l ? `${over ? t('over') : t('left')} ${money(Math.abs(l.limit - sum))}` : t('nolimit')}</span></div>`
-    + (l ? `<div class="crayon"><i class="${M.mood(sum, l.limit)}" style="width:${l.limit ? Math.min(100, sum / l.limit * 100) : sum ? 100 : 0}%"></i></div><p class="dlim">${t('lim')} ${money(l.limit)}${f ? ` · ${t('fx')} ${money(f)}` : ''}</p>` : f ? `<p class="dlim">${t('fx')} ${money(f)}</p>` : '')
+    + (fut ? '' : `<div class="dsum"><span>${t(isToday ? 'dayToday' : 'daySum')} <b class="${over ? 'bad' : ''}">${money(sum)}</b></span><span class="${over ? 'bad' : ''}">${l ? `${over ? t('over') : t('left')} ${money(Math.abs(l.limit - sum))}` : t('nolimit')}</span></div>`)
+    + (l && !fut ? `<div class="crayon"><i class="${M.mood(sum, l.limit)}" style="width:${l.limit ? Math.min(100, sum / l.limit * 100) : sum ? 100 : 0}%"></i></div><p class="dlim">${t('lim')} ${money(l.limit)}${f ? ` · ${t('fx')} ${money(f)}` : ''}</p>` : f ? `<p class="dlim">${t('fx')} ${money(f)}</p>` : '')
     + (memo ? `<div class="memo"><div class="ma">${face(isToday ? 'normal' : 'proud')}</div><p><b>${t('memoBy')}</b>${memo}</p></div>` : '');
-  $('dnone').hidden = list.some(e => !e.fixed) || S.nospend[cur] || !l;
+  $('dnone').hidden = list.some(e => !e.fixed) || S.nospend[cur] || !l || fut;
   if (!$('tray').hidden) drawTray();
 }
 $('dtoday').onclick = () => { cur = today(); noise('page'); drawDay(); $('day').scrollTop = 0; };
@@ -253,17 +259,73 @@ $('dnone').onclick = async () => {
   S.nospend[cur] = true; await db.write([saveState()]); render(); toast(t('noneOn'), { face: 'proud' });
 };
 
-/* ---------- statistics ---------- */
+/* ---------- the month: a spread of the diary with its numbers ---------- */
+const cutout = s => s.split(' ').map(w => `<span class="cw">${letters(w)}</span>`).join('');
+const letters = s => [...s].map((c, i) => `<span class="c${(i * 3 + s.length) % 5}" style="--r:${[-5, 4, -2, 6, -3, 2][i % 6]}deg">${esc(c)}</span>`).join('');
 function drawStats() {
-  const [y, m] = statMonth.split('-').map(Number), list = inMonth(statMonth), sums = {}, now = today().slice(0, 7);
-  for (const e of list) if (!e.fixed) sums[e.icon] = (sums[e.icon] || 0) + e.amount;
-  const rows = Object.entries(sums).sort((a, b) => b[1] - a[1]), f = fixedSum(list), top1 = rows[0];
-  const b = BUBBLES[!top1 ? 'empty' : statMonth === now ? 'top' : 'topPast'];
-  $('st').textContent = t('where')(m); $('snext').style.visibility = statMonth >= now ? 'hidden' : '';
-  $('sbody').innerHTML = `<div class="hi"><div class="ma">${face(b.face)}</div><p class="bub">${esc(L(b.text).replace('{c}', top1 ? t('k')[top1[0]].toLowerCase() : ''))}</p></div>`
-    + `<div class="tot"><div class="m"><span>${t('spentAll')}</span><span>${money(M.spent(list))}</span></div>${f ? `<div class="s"><span>${t('paidAll')}</span><span>${money(f)}</span></div>` : ''}</div>`
-    + rows.map(([k, v]) => `<div class="cat" style="${color(k)}"><div><span><i></i>${t('k')[k]}</span><b>${money(v)}</b></div><div class="tr"><span style="width:${v / top1[1] * 100}%"></span></div></div>`).join('');
+  const [y, m] = statMonth.split('-').map(Number), now = today(), days = [...N.keys()].filter(lineOf), a = Y.month(S, E, days, statMonth, now), lims = S.catLimit || {};
+  const rows = [...new Set([...Object.keys(a.cats), ...Object.keys(lims)])].map(k => [k, a.cats[k] || 0]).sort((p, q) => q[1] - p[1]), top1 = rows[0]?.[1] ? rows[0] : null;
+  const prev = Y.compare(S, E, days, statMonth, Y.addMonth(statMonth, -1), now), year = Y.compare(S, E, days, statMonth, Y.addMonth(statMonth, -12), now), saved = Y.savedIn(S, E, statMonth, now);
+  const b = BUBBLES[prev?.less ? 'less' : !top1 ? 'empty' : statMonth === now.slice(0, 7) ? 'top' : 'topPast'], kind = k => lang === 'ko' ? t('k')[k] : t('k')[k].toLowerCase();
+  let say = L(b.text).replace('{c}', prev?.less ? kind(prev.less.k) : top1 ? kind(top1[0]) : '').replace('{r}', prev?.less ? money(prev.less.by) : ''); say = say[0].toUpperCase() + say.slice(1);
+  $('st').innerHTML = cutout(t('m')(y, m).replace(' / ', ' ')); $('st').ariaLabel = t('m')(y, m); $('snext').style.visibility = statMonth >= now.slice(0, 7) ? 'hidden' : '';
+  const st = stickers(statMonth), pics = st.filter(e => T.has(e.id)).concat(st.filter(e => !T.has(e.id))).slice(0, 10), card = (k, v, s = '') => `<div class="sc"><span>${t(k)}</span><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`;
+  const diff = (k, c) => c ? card(k, c.diff > 0 ? t('more')(money(c.diff)) : c.diff < 0 ? t('lessBy')(money(-c.diff)) : t('same'), c.day ? t('sSame')(c.day) : t('sWhole')) : '';
+  const inc = (S.income || []).filter(i => i.date.startsWith(statMonth)), fl = Y.flow(S, E, days, statMonth, now), max = Math.max(1, ...fl.map(f => f.spent + f.fixed));
+  $('sbody').innerHTML = `<div class="hi"><div class="ma">${face(b.face)}</div><p class="bub">${esc(say)}</p></div>`
+    + (pics.length ? `<div class="spread"><i class="tape t${m % 5}"></i>${pics.map(mini).join('')}</div><button class="btn w" id="album">${t('album')}</button>` : '')
+    + `<div class="tot"><div class="m"><span>${t('spentAll')}</span><span>${money(a.spent)}</span></div>${a.fixed ? `<div class="s"><span>${t('paidAll')}</span><span>${money(a.fixed)}</span></div>` : ''}${a.income ? `<div class="s"><span>${t('sIncome')}</span><span>${money(a.income)}</span></div>` : ''}</div>`
+    + (rows.length ? `<p class="hint">${t('catSet')}</p>` : '')
+    + rows.map(([k, v]) => { const lim = lims[k], p = lim && Math.round(v / lim * 100); return `<button class="cat" data-cat="${k}" style="${color(k)}"><span class="cr"><span><i></i>${t('k')[k]}</span><b>${money(v)}</b></span><span class="tr"><span style="width:${top1 ? v / top1[1] * 100 : 0}%"></span></span>${lim ? `<small class="${v > lim ? 'bad' : ''}">${v > lim ? '! ' : ''}${t('catLim')(p, money(lim))}</small>` : ''}</button>`; }).join('')
+    + `<div class="scs">${a.recorded ? card('sKept', `♥ ${a.kept}`, t('sOf')(a.kept, a.recorded)) : ''}${card('sLines', t('days')(a.lines))}${a.frugal ? card('sFrugal', dm(a.frugal.date), t('sSpent')(money(a.frugal.spent))) : ''}${saved != null ? card('sSaved', (saved < 0 ? '-' : '') + money(Math.abs(saved)), t('sSavedH')) : ''}${diff('sPrev', prev)}${diff('sYear', year)}</div>`
+    + (fl.length > 1 ? `<h3 class="hand">${t('flow')}</h3><p class="leg"><i></i>${t('fDaily')}<i class="f"></i>${t('fFixed')}</p><div class="flow">${fl.map(f => `<div aria-label="${esc(`${t('m')(...f.m.split('-').map(Number))}: ${t('fDaily')} ${money(f.spent)}, ${t('fFixed')} ${money(f.fixed)}`)}" role="img"><b>${short(f.spent + f.fixed)}</b><span class="col" style="height:${(f.spent + f.fixed) / max * 110}px">${f.fixed ? `<i class="f" style="flex:${f.fixed}"></i>` : ''}${f.spent ? `<i style="flex:${f.spent}"></i>` : ''}</span><span>${t('mon')(+f.m.slice(5))}</span><small>${f.recorded ? `♥ ${f.kept}/${f.recorded}` : ''}</small></div>`).join('')}</div>` : '')
+    + inc.map(i => `<div class="brow inc"><span class="cald"><b>${+i.date.slice(8)}</b>${t('mon')(+i.date.slice(5, 7))}</span><span>${esc(i.name || t('incDef'))}</span><span class="side">+${money(i.amount)}<button class="do" data-inc="${esc(i.id)}">${t('bdelS')}</button></span></div>`).join('')
+    + (statMonth === now.slice(0, 7) ? `<button class="btn w" id="incadd">${t('incAdd')}</button>` : '') + `<p class="hint">${t('period')(dm(`${statMonth}-01`), dm(a.end))}</p>`;
 }
+let catKey = null;
+$('sbody').onclick = async e => {
+  const k = e.target.closest('[data-cat]')?.dataset.cat, i = e.target.closest('[data-inc]')?.dataset.inc;
+  if (e.target.closest('#album')) openSheet(statMonth);
+  if (k) { catKey = k; $('ctitle').textContent = t('catT')(t('k')[k]); $('camount').value = S.catLimit?.[k] ? num(S.catLimit[k]) : ''; $('cerr').textContent = ''; $('cat').showModal(); }
+  if (e.target.closest('#incadd')) { $('iamount').value = $('iname').value = $('ierr').textContent = ''; $('inc').showModal(); }
+  if (i) { const was = S.income; await saveIncome(was.filter(x => x.id !== i)); toast(t('deleted'), { undo: () => saveIncome(was) }); }
+};
+$('cf').onsubmit = async e => {
+  e.preventDefault(); const n = digits($('camount').value), old = S.catLimit; S.catLimit = { ...old }; if (n) S.catLimit[catKey] = n; else delete S.catLimit[catKey];
+  try { await db.write([saveState()]); } catch { S.catLimit = old; $('cerr').textContent = t('saveErr'); return; } $('cat').close(); render();
+};
+async function saveIncome(list) { const old = structuredClone(S); S.income = list; M.refresh(S, E, today()); try { await db.write([saveState()]); } catch (x) { S = old; throw x; } render(); }
+$('if').onsubmit = async e => {
+  e.preventDefault(); const amount = digits($('iamount').value); if (!amount) { $('ierr').textContent = t('needAmt'); return; }
+  try { await saveIncome([...(S.income || []), { id: uid(), date: today(), name: $('iname').value.trim(), amount }]); $('inc').close(); toast(t('saved')); } catch { $('ierr').textContent = t('saveErr'); }
+};
+// Her word when a category passes 80% or all of its limit for the month.
+function catWord(e) {
+  const lim = S.catLimit?.[e.icon]; if (!lim || e.fixed) return null;
+  const all = M.spent(E.filter(x => x.icon === e.icon && x.date.startsWith(e.date.slice(0, 7)))), was = all - e.amount, k = all > lim && was <= lim ? 'catOver' : all >= lim * .8 && was < lim * .8 ? 'catWarn' : null;
+  return k && { face: BUBBLES[k].face, text: L(BUBBLES[k].text).replace('{c}', lang === 'ko' ? t('k')[e.icon] : t('k')[e.icon].toLowerCase()).replace('{r}', money(lim - all)).replace(/^./, c => c.toUpperCase()), id: null };
+}
+
+/* ---------- five years: the same date, year after year ---------- */
+let fiveDate = null;
+function drawFive() {
+  const now = today(), dd = diaryDay(), d = M.parse(fiveDate), first = [S.cycles[0]?.start ?? now, ...N.keys(), ...E.map(e => e.date)].reduce((a, b) => a < b ? a : b);
+  $('ft').textContent = t('dh')(d.getDate(), d.getMonth() + 1); $('ftoday').hidden = fiveDate === dd; $('fnext').style.visibility = fiveDate >= dd ? 'hidden' : '';
+  const pic = k => { const l = onDay(k).filter(e => !e.fixed), e = l.find(e => T.has(e.id)) || l[0]; return e ? `<span class="fp">${mini(e)}</span>` : ''; };
+  const text = k => `<p style="${V.pen(lang, V.lookOf(k, N.get(k)).pen)}">${esc(lineOf(k))}</p>`, rows = Y.fiveYears(fiveDate, +first.slice(0, 4) + (fiveDate.slice(5) < first.slice(5) ? 1 : 0)), next = rows.find(k => k > now);
+  const row = k => {
+    const y = k.slice(0, 4), c = `y${rows.indexOf(k)}`, me = k === fiveDate, wd = k === dd ? t('nowTag') : t('wdl')[M.parse(k).getDay()];
+    if (k > now) return `<div class="fy wait ${c}"><b>${y}</b><span>${k === next ? t('fiveWait') : ''}</span></div>`;
+    return `<button class="fy ${c}${me ? ' me' : ''}" data-y="${k}"><span class="fyh"><b>${y}</b><span>${wd}</span></span>${pic(k)}${lineOf(k) ? text(k) : me && k === dd ? `<p class="q">${esc(question(k))} <u>${t('write')}</u></p>` : ''}</button>`;
+  };
+  // In the first year four of the five boxes are empty, so last week and last month come first.
+  const fresh = !rows.some(k => k < fiveDate && lineOf(k)), old = fresh ? [['wAgo', Y.weekAgo(fiveDate)], ['mAgo', Y.monthAgo(fiveDate)]].filter(([, k]) => k && lineOf(k)) : [];
+  const cards = old.map(([w, k], i) => `<button class="ago" data-y="${k}"><i class="tape t${V.lookOf(k, N.get(k)).tape}"></i><small>${t(w)} · ${dm(k)}</small>${pic(k)}${text(k)}</button>`).join('') || (fresh ? `<p class="hint">${t('fiveHint')}</p>` : '');
+  $('fbody').innerHTML = rows.filter(k => k <= now).map(row).join('') + cards + rows.filter(k => k > now).map(row).join('');
+}
+$('fbody').onclick = e => { const k = e.target.closest('[data-y]')?.dataset.y; if (!k) return; if (k === diaryDay() && !lineOf(k)) return openWrite(k); noise('page'); openDay(k); };
+const flip = n => { fiveDate = M.shift(fiveDate, n); noise('page'); drawFive(); };
+$('fprev').onclick = () => flip(-1); $('fnext').onclick = () => flip(1); $('ftoday').onclick = () => { fiveDate = diaryDay(); drawFive(); };
 
 /* ---------- all stickers of a month in one picture ---------- */
 const stickers = m => inMonth(m).filter(e => !e.fixed).sort((a, b) => a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : a.at - b.at);
@@ -288,7 +350,6 @@ function openSheet(m) {
   $('sheet').showModal(); $('sheet').scrollTop = 0; drawSheet();
   if (S.sheetSeen !== m) { S.sheetSeen = m; db.write([saveState()]).catch(() => { }); }
 }
-$('album').onclick = () => openSheet(view);
 $('shamt').onchange = drawSheet;
 $('sheet').onclose = () => { sheetRun++; sheetFile = null; render(); };
 $('share').onclick = async () => { try { await giveFile(sheetFile); } catch (x) { if (x.name !== 'AbortError') toast(t('sherr')); } };
@@ -435,9 +496,10 @@ const showToday = () => $('grid').querySelector('.now')?.scrollIntoView({ block:
 // What she does after a purchase today.
 function react(before, after, l, first, e) {
   const was = M.mood(before, l.limit), is = M.mood(after, l.limit);
-  let p;
+  let p; const cw = catWord(e);
   if (is === 'over') { p = pick(was === 'over' ? 'again' : 'over'); popup(p, false, `${t('over')} ${money(after - l.limit)}`); }
   else if (is === 'warn' && was !== 'warn') { p = pick('warn'); popup(p, false, `${t('left')} ${money(l.limit - after)}`); }
+  else if (cw) popup(cw, false);
   else {
     p = is === 'half' && was !== 'half' ? pick('half') : first ? pick('first') : null;
     toast(p ? p.text : t('saved'), p ? { face: e.icon === 'food' && p.face === 'normal' ? 'eat' : p.face } : {});
@@ -482,7 +544,7 @@ function openSettings() {
   $('salary').value = num(S.salary); $('savings').value = S.savings ? num(S.savings) : ''; $('payday').value = S.payday;
   $('firstbox').hidden = c?.first == null; if (c?.first != null) { $('first').value = num(c.first); }
   $('auto').checked = S.auto; $('loud').checked = S.loud; $('sfx').checked = S.sfx ?? true; $('eve').value = eveFrom(); $('lang').value = lang; $('serr').textContent = $('berr').textContent = '';
-  $('bak').hidden = PREVIEW; resetBackup(); drawSettings(); $('set').showModal(); $('set').scrollTop = 0;
+  $('bak').hidden = PREVIEW; drawLock(); resetBackup(); drawSettings(); $('set').showModal(); $('set').scrollTop = 0;
 }
 $('gear').onclick = $('meter').onclick = openSettings;
 $('sf').onsubmit = async e => {
@@ -509,6 +571,51 @@ $('lang').onchange = async () => {
   $('lang').value = lang;
   if (await confirm2(t('langask'), t('langyes'), t('langno'))) { setLang(lang === 'ko' ? 'vi' : 'ko'); $('lang').value = lang; }
 };
+
+/* ---------- a lock of four numbers ---------- */
+// It keeps curious people out of the app. The records themselves are not encrypted.
+const canLock = !!globalThis.crypto?.subtle;
+const hash = async (pin, salt) => { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']); return [...new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 1e5 }, k, 256))].map(b => b.toString(16).padStart(2, '0')).join(''); };
+const keepLock = async l => { const old = S.lock; if (l) S.lock = l; else delete S.lock; try { await db.write([saveState()]); } catch (x) { S.lock = old; throw x; } drawLock(); };
+function drawLock() { $('lockbox').hidden = !canLock || PREVIEW; $('lockb').textContent = t(S.lock ? 'lockOff' : 'lockOn'); }
+$('lockb').onclick = async () => {
+  if (S.lock) { if (await askPin(true)) { await keepLock(null); toast(t('lockGone')); } return; }
+  $('npin').value = $('npin2').value = $('nhint').value = $('nerr').textContent = ''; $('newpin').showModal();
+};
+$('nf').onsubmit = async e => {
+  e.preventDefault(); const p = $('npin').value; if (!/^\d{4}$/.test(p)) return $('nerr').textContent = t('pinFour'); if (p !== $('npin2').value) return $('nerr').textContent = t('pinSame');
+  const salt = uid(); try { await keepLock({ salt, hash: await hash(p, salt), hint: $('nhint').value.trim(), off: null }); } catch { $('nerr').textContent = t('saveErr'); return; }
+  $('newpin').close(); toast(t('lockDone'));
+};
+let locked = null, wrong = 0;
+/** Shows the lock until the right numbers are typed. cancel = it may be left, when the lock is being switched off. */
+function askPin(cancel) {
+  $('lpin').value = $('lerr').textContent = ''; $('lpin').disabled = false; $('lhint').hidden = true; $('lback').hidden = !cancel; $('lforgot').hidden = !!cancel; $('lma').innerHTML = face('normal');
+  return new Promise(done => { locked = { cancel, done }; if (!$('lock').open) $('lock').showModal(); });
+}
+const unlock = ok => { const l = locked; locked = null; $('lock').close(); l?.done(ok); };
+$('lock').oncancel = e => { if (!locked?.cancel) e.preventDefault(); };
+$('lock').onclose = () => { if (!locked) return; if (locked.cancel) unlock(false); else $('lock').showModal(); };
+$('lback').onclick = () => unlock(false);
+$('lpin').oninput = async () => {
+  const p = $('lpin').value = $('lpin').value.replace(/\D/g, '').slice(0, 4); if (p.length < 4) return;
+  $('lpin').disabled = true; const good = await hash(p, S.lock.salt) === S.lock.hash;
+  if (good) { wrong = 0; if (S.lock.off) await keepLock({ ...S.lock, off: null }).catch(() => { }); return unlock(true); }
+  $('lpin').value = ''; $('lerr').textContent = t('pinBad'); const wait = ++wrong % 5 ? 0 : 30; if (wait) $('lerr').textContent = t('pinWait')(wait);
+  setTimeout(() => { $('lpin').disabled = false; $('lpin').focus(); if (wait) $('lerr').textContent = ''; }, wait * 1e3);
+};
+// Forgotten numbers must not cost years of a diary: the hint, and a lock that opens by itself a day after it was asked to.
+function drawHint() {
+  const d = S.lock.off && new Date(S.lock.off);
+  $('lhint').hidden = false; $('lhintt').textContent = S.lock.hint ? t('hintIs')(S.lock.hint) : t('hintNone'); $('loff').hidden = !!d; $('loffat').textContent = d ? t('offAt')(dm(M.iso(d)), `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`) : '';
+}
+$('lforgot').onclick = drawHint;
+$('loff').onclick = async () => { await keepLock({ ...S.lock, off: Date.now() + 864e5 }).catch(() => { }); drawHint(); };
+async function guard() {
+  if (!S?.lock || locked) return !locked;
+  if (S.lock.off && Date.now() >= S.lock.off) { await keepLock(null); return true; }
+  return canLock ? askPin() : true;
+}
 
 /* ---------- monthly bills ---------- */
 // due: not paid yet, by date (open = this pay cycle already has to pay it). paid: the payments of this cycle.
@@ -564,7 +671,7 @@ $('exp').onclick = async () => {
       S.backupAt = today(); await db.write([saveState()]); resetBackup(); render(); return;
     }
     $('exp').disabled = true; $('exp').textContent = t('making');
-    const parts = [JSON.stringify({ app: 'so-sticker', v: 1, state: S, days: [...N.values()] }) + '\n'];
+    const parts = [JSON.stringify({ app: 'so-sticker', v: 1, state: { ...S, lock: undefined }, days: [...N.values()] }) + '\n'];
     for (const e of E) parts.push(JSON.stringify({ e, thumb: T.get(e.id), photo: T.has(e.id) ? (await db.get('photos', e.id))?.data : undefined }) + '\n');
     // A plain-text file, because the iPhone share sheet accepts it everywhere.
     file = new File(parts, `so-sticker-${today()}.txt`, { type: 'text/plain' });
@@ -597,6 +704,7 @@ $('imp').onchange = $('uimp').onchange = async ev => {
     if ((E.length || N.size) && !S?.demo && !await confirm2(t('impAsk'), t('impYes'), t('cancel'))) return;
     // A backup made before the diary has no lines in it: the ones on this phone then stay.
     if (days) { for (const d of N.values()) ops.push(['meta', 'delete', d.id]); for (const d of days.values()) ops.push(['meta', 'put', d]); }
+    if (S?.lock) state.lock = S.lock; else delete state.lock;   // the lock belongs to this phone, not to a file
     ops.push(['meta', 'put', state]); await db.write(ops);
     S = state; if (days) N = days; S.cur = won() ? 'KRW' : 'VND'; E = list; T = thumbs; words(); if (M.roll(S, E, today())) await db.write([saveState()]);
     if ($('setup').open) $('setup').close(); $('set').close(); render(); toast(t('restored'));
@@ -604,7 +712,7 @@ $('imp').onchange = $('uimp').onchange = async ev => {
 };
 
 /* ---------- moving around ---------- */
-const moveMonth = (m, n) => { const [y, k] = m.split('-').map(Number); return M.iso(new Date(y, k - 1 + n, 1)).slice(0, 7); };
+const moveMonth = Y.addMonth;
 $('prev').onclick = () => { view = moveMonth(view, -1); render(); }; $('next').onclick = () => { view = moveMonth(view, 1); render(); };
 $('sprev').onclick = () => { statMonth = moveMonth(statMonth, -1); drawStats(); }; $('snext').onclick = () => { statMonth = moveMonth(statMonth, 1); drawStats(); };
 $('grid').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { noise('page'); openDay(b.dataset.d); } };
@@ -627,6 +735,7 @@ async function seed() {
   const list = rows.map(([d, icon, amount, name, time, kAmount, kName], i) => ({ id: 'demo' + i, date: M.shift(n, -d), time, amount: pick2(amount, kAmount), name: pick2(name, kName), icon, cut: false, rot: [-5, 4, -2, 5, -4][i % 5], at: i }));
   s.cycles[0].snaps.push({ from: first, free: M.freeMoney(s, list, s.cycles[0]), end: s.cycles[0].end }); M.roll(s, list, n); s.nospend[M.shift(n, -3)] = true; s.praised = n;
   const say = [[1, 'Trà sữa với nhỏ bạn thân, cười đau bụng.', '친구랑 밀크티 마시면서 배 아프게 웃었다.'], [2, 'Trời mưa, nằm nghe nhạc cả buổi tối.', '비 오는 날, 저녁 내내 음악만 들었다.'], [7, 'Hoàng hôn hôm nay đẹp quá trời.\nHôm nay mình giỏi lắm!', '퇴근길 노을이 진짜 예뻤다.\n오늘의 나, 수고했어!'], [9, 'Sinh nhật nhỏ bạn. Nó thích quà lắm!', '친구 생일. 선물 받고 엄청 좋아했다!']];
+  if (Y.monthAgo(n)) say.push([M.daysBetween(Y.monthAgo(n), n), 'Nằm trong mền coi phim cả buổi tối.\nCũng cần có ngày như vầy.', '저녁 내내 이불 속에서 영화.\n이런 날도 필요해.']);
   const days = say.map(([d, vi, k]) => ({ id: 'd:' + M.shift(n, -d), text: pick2(vi, k), at: 0 }));
   await db.write([['meta', 'put', s], ...list.map(e => ['entries', 'put', e]), ...days.map(d => ['meta', 'put', d])]); S = s; E = list; N = new Map(days.map(d => [d.id.slice(2), d]));
 }
@@ -648,7 +757,12 @@ async function wake() {
   render();
   if (ask) openWrite(d, true); else if (n) popup(p, true, n > 1 ? t('streak')(n) : '');
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) audio.pause(); else if (!$('form').open) wake(); });
+let away = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { away = Date.now(); return audio.pause(); }
+  if (Date.now() - away > 6e4 && !await guard()) return;   // a short look at something else does not lock
+  if (!$('form').open && !locked) wake();
+});
 
 words(); await db.open();
 S = await db.get('meta', 'state') || null; E = await db.all('entries'); T = new Map((await db.all('thumbs')).map(x => [x.id, x.data]));
@@ -656,7 +770,7 @@ N = new Map((await db.all('meta')).filter(x => x.id.startsWith('d:')).map(x => [
 if (!S && PREVIEW) await seed();
 if (S) S.cur = won() ? 'KRW' : 'VND';   // only decides how the daily limit is rounded
 words();
-if (S) { await wake(); showToday(); } else {
+if (S) { await guard(); await wake(); showToday(); } else {
   openSetup();
   if (IOS && !HOME_APP) { $('ima').innerHTML = face('cheer'); $('install').showModal(); }
 }

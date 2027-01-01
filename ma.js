@@ -93,6 +93,9 @@ export const BUBBLES = {
   sleepy: { face: 'sleepy', text: ['Bữa nay của em sao rồi? Có xài gì thì ghi luôn nghen.', '오늘 하루 어땠어? 쓴 돈 있으면 지금 적어 두자.'] },
   broke: { face: 'cry', text: ['Hết tiền xài rồi em ơi. Đang thiếu {o} tới ngày lãnh lương đó.', '쓸 돈이 다 떨어졌어. 월급날까지 {o}이 모자라.'] },
   top: { face: 'normal', text: ['Tháng này em xài nhiều nhất là {c} đó nghen.', '이번 달에는 {c}에 제일 많이 썼네.'] },
+  less: { face: 'proud', text: ['{c} bớt được {r} so với tháng trước. Giỏi ghê em!', '한 달 전보다 {c} 지출이 {r} 줄었네! 완전 멋지다.'] },
+  catWarn: { face: 'worried', text: ['Khoan đã em! Tiền {c} tháng này chỉ còn {r} thôi.', '잠깐만! 이번 달 {c} 한도가 {r}밖에 안 남았어.'] },
+  catOver: { face: 'angry', text: ['Tiền {c} tháng này lố rồi đó em! Từ từ thôi nghen.', '이번 달 {c} 한도를 넘었어! 이제 좀 참아 보자.'] },
   topPast: { face: 'normal', text: ['Tháng đó em xài nhiều nhất là {c} đó nghen.', '그달에는 {c}에 제일 많이 썼네.'] },
   empty: { face: 'sleepy', text: ['Chưa có gì để coi hết trơn.', '아직 볼 게 없네.'] },
 };

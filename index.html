@@ -31,12 +31,11 @@
     <button class="chip mid" id="mtoday" data-t="toToday"></button>
     <div class="grid" id="wds"></div>
     <div class="grid" id="grid"></div>
-    <button class="btn w" id="album" data-t="album"></button>
   </section>
 </main>
 
 <section id="stat" class="tabp" hidden>
-  <div class="bar"><button class="ic" id="sprev"></button><h2 id="st"></h2><button class="ic" id="snext"></button></div>
+  <div class="bar"><button class="ic" id="sprev"></button><h2 id="st" class="cutout"></h2><button class="ic" id="snext"></button></div>
   <div id="sbody"></div>
 </section>
 
@@ -48,8 +47,14 @@
   <p class="hint" data-t="billsh"></p>
 </section>
 
+<section id="five" class="tabp plain" hidden>
+  <div class="bar"><button class="ic" id="fprev"></button><div class="fh"><h2 class="date" id="ft"></h2><p data-t="five"></p></div><button class="ic" id="fnext"></button></div>
+  <button class="chip on mid" id="ftoday" data-t="toToday"></button>
+  <div id="fbody"></div>
+</section>
+
 <nav id="nav">
-  <button data-tab="home"></button><button data-tab="stat"></button><button id="add"></button><button data-tab="billp"></button>
+  <button data-tab="home"></button><button data-tab="stat"></button><button id="add"></button><button data-tab="billp"></button><button data-tab="five"></button>
 </nav>
 
 <dialog id="day" class="book">
@@ -144,6 +149,7 @@
   <label class="f" for="eve" data-t="eve"></label><select class="in" id="eve"></select><p class="hint" data-t="eveh"></p>
   <label class="f" for="lang" data-t="lang"></label>
   <select class="in" id="lang"><option value="vi">Tiếng Việt</option><option value="ko">한국어</option></select>
+  <div id="lockbox"><div class="lab" data-t="lock"></div><p class="hint" data-t="lockh"></p><button type="button" class="btn w" id="lockb"></button></div>
   <div id="bak"><div class="lab" data-t="backup"></div><p class="hint" id="bakh"></p>
     <button type="button" class="btn" id="exp" data-t="exp"></button>
     <input class="sr" type="file" id="imp"><label class="btn w" for="imp" data-t="imp"></label>
@@ -170,6 +176,41 @@
   <p class="err" id="perr" role="alert"></p>
   <button class="big" data-t="paid"></button>
 </form></dialog>
+
+<dialog id="cat" class="sheet"><form id="cf" novalidate>
+  <div class="bar"><h2 id="ctitle"></h2><button type="button" class="ic" data-close="cat"></button></div>
+  <label class="f" for="camount" data-t="bamount"></label>
+  <div class="money"><input class="in" id="camount" inputmode="numeric" autocomplete="off"><button type="button">000</button></div>
+  <p class="hint" data-t="catH"></p><p class="err" id="cerr" role="alert"></p>
+  <button class="big" data-t="save"></button>
+</form></dialog>
+
+<dialog id="inc" class="sheet"><form id="if" novalidate>
+  <div class="bar"><h2 data-t="incT"></h2><button type="button" class="ic" data-close="inc"></button></div>
+  <label class="f" for="iamount" data-t="amount"></label>
+  <div class="money"><input class="in" id="iamount" inputmode="numeric" autocomplete="off"><button type="button">000</button></div>
+  <label class="f" for="iname" data-t="incN"></label><input class="in" id="iname" maxlength="40" autocomplete="off">
+  <p class="hint" data-t="incH"></p><p class="err" id="ierr" role="alert"></p>
+  <button class="big" data-t="save"></button>
+</form></dialog>
+
+<dialog id="newpin" class="sheet"><form id="nf" novalidate>
+  <div class="bar"><h2 data-t="lock"></h2><button type="button" class="ic" data-close="newpin"></button></div>
+  <div class="two"><div><label class="f" for="npin" data-t="pin"></label><input class="in pin" id="npin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+  <div><label class="f" for="npin2" data-t="pin2"></label><input class="in pin" id="npin2" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div></div>
+  <label class="f" for="nhint" data-t="pinHint"></label><input class="in" id="nhint" maxlength="60" autocomplete="off">
+  <p class="err" id="nerr" role="alert"></p>
+  <button class="big" data-t="save"></button>
+</form></dialog>
+
+<dialog id="lock" class="page"><div class="lockin">
+  <div class="ma" id="lma"></div><p class="hand" data-t="pinAsk"></p>
+  <input class="in pin" id="lpin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-labelledby="lerr">
+  <p class="err" id="lerr" role="alert"></p>
+  <button class="link mid" id="lforgot" data-t="forgot"></button>
+  <div id="lhint" hidden><p id="lhintt"></p><p id="loffat"></p><button class="btn w" id="loff" data-t="offAsk"></button></div>
+  <button class="big w" id="lback" data-t="cancel"></button>
+</div></dialog>
 
 <dialog id="ask"><p id="askt"></p><button class="big" id="askyes"></button><button class="big w" id="askno"></button></dialog>
 
