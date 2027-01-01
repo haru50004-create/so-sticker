@@ -23,3 +23,8 @@ test('next due date: in this cycle, else after it, also at the end of short mont
   a.deepEqual([4, 30, 31, 1].map(day => M.nextDue(c, { day })), ['2027-01-04', '2026-12-30', '2026-12-31', '2027-01-01']);
   a.equal(M.nextDue({ start: '2027-02-01', end: '2027-02-28' }, { day: 30 }), '2027-02-28');
 });
+
+test('the daily limit is rounded to 100 in won and 1,000 in đồng', () => {
+  const s = boot(S({ salary: 300000, cur: 'KRW' }), '2027-01-01');
+  a.equal(M.limitOn(s, [], '2027-01-01').limit, 9600); a.equal(M.limitOn({ ...s, cur: 'VND' }, [], '2027-01-01').limit, 9000); delete s.cur; a.equal(M.limitOn(s, [], '2027-01-01').limit, 9000);
+});

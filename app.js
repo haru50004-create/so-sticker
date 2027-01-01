@@ -27,11 +27,15 @@ try {
   lang = localStorage.getItem('so-lang') || (q.get('app') === 'ko' ? 'ko' : lang);
 } catch { }
 if (!Object.hasOwn(WORDS, lang)) lang = 'vi';
-const t = k => WORDS[lang][k];
+const t = k => { const w = WORDS[lang][k]; return typeof w === 'string' ? w.replace('{u}', unit()) : w; };
 const L = pair => pair[lang === 'ko' ? 1 : 0];
-// Amounts: 65.000 ₫ and 65k in Vietnamese, 65,000동 and 6.5만 in Korean.
+// The money of a diary is chosen once, when it is started: won in Korean, đồng in Vietnamese. It is saved with the records
+// (S.cur, missing in older diaries, which are all in đồng), so another language never turns đồng into won.
+const won = () => S ? S.cur === 'KRW' : lang === 'ko';
+const unit = () => lang === 'ko' ? won() ? '원' : '동' : won() ? '₩' : '₫';
+// Amounts: 65.000 ₫ and 65k in Vietnamese, 65,000원 and 6.5만 in Korean.
 const num = n => lang === 'ko' ? M.num(n).replaceAll('.', ',') : M.num(n);
-const vnd = n => lang === 'ko' ? num(n) + '동' : M.vnd(n);
+const money = n => num(n) + (lang === 'ko' ? '' : ' ') + unit();
 const short = n => lang !== 'ko' ? M.short(n) : n < 1e4 ? num(n) : num(Math.floor(n / 1e4)) + (n < 1e6 && Math.floor(n % 1e4 / 1e3) ? '.' + Math.floor(n % 1e4 / 1e3) : '') + '만';
 const dm = s => { const d = M.parse(s); return t('dm')(d.getDate(), d.getMonth() + 1); };
 const dayName = n => n === 31 ? t('last31') : t('dayN')(n);
@@ -79,7 +83,7 @@ const saveState = () => ['meta', 'put', S];
 function words() {
   document.documentElement.lang = lang; document.title = t('app');
   $('manifest').href = lang === 'ko' ? 'manifest-ko.webmanifest' : 'manifest.webmanifest'; $('homename').content = t('appShort');
-  for (const i of document.querySelectorAll('.money input')) { if (i.value) i.value = num(digits(i.value)); if (i.placeholder) i.placeholder = num(digits(i.placeholder)); }
+  for (const i of document.querySelectorAll('.money input')) { if (i.value) i.value = num(digits(i.value)); if (i.dataset.vnd) i.placeholder = num(+(won() ? i.dataset.krw : i.dataset.vnd)); }
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
   for (const id of ['prev', 'dprev', 'sprev']) { $(id).innerHTML = ICON.prev; $(id).ariaLabel = t('prev'); }
   for (const id of ['next', 'dnext', 'snext']) { $(id).innerHTML = ICON.next; $(id).ariaLabel = t('next'); }
@@ -94,7 +98,7 @@ function words() {
 function bubble() {
   const now = today(), l = limit(now), list = onDay(now).filter(e => !e.fixed), sum = M.spent(list);
   if (!l) return { ...BUBBLES.empty, text: '' };
-  const say = (k, kind) => ({ face: BUBBLES[k].face, kind, text: L(BUBBLES[k].text).replace('{r}', vnd(Math.max(0, l.limit - sum))).replace('{o}', vnd(k === 'broke' ? l.short : sum - l.limit)) });
+  const say = (k, kind) => ({ face: BUBBLES[k].face, kind, text: L(BUBBLES[k].text).replace('{r}', money(Math.max(0, l.limit - sum))).replace('{o}', money(k === 'broke' ? l.short : sum - l.limit)) });
   const mood = M.mood(sum, l.limit);
   if (mood !== 'zero') return mood === 'good' ? say('good', 'first') : say(mood, mood);
   if (S.nospend[now]) return say('none', 'kept');
@@ -123,7 +127,7 @@ function render() {
   $('ma').innerHTML = face(b.face); $('say').textContent = b.text;
   $('ma').onclick = () => { if (b.id) return speak(b.id); if (!b.kind) return; const p = pick(b.kind); $('say').textContent = p.text; if (p.id) speak(p.id); };
   const lim = l?.limit ?? 0, m = M.mood(sum, lim);
-  $('meter').innerHTML = `<span class="row"><span>${t('today')} <b>${vnd(sum)}</b></span><span class="s">${t('of')} ${vnd(lim)}</span></span><span class="track"><i class="${m}" style="width:${lim ? Math.min(100, sum / lim * 100) : sum ? 100 : 0}%"></i></span>`;
+  $('meter').innerHTML = `<span class="row"><span>${t('today')} <b>${money(sum)}</b></span><span class="s">${t('of')} ${money(lim)}</span></span><span class="track"><i class="${m}" style="width:${lim ? Math.min(100, sum / lim * 100) : sum ? 100 : 0}%"></i></span>`;
   $('sample').hidden = !S.demo; $('nosave').hidden = db.saves();
   const tp = tip(); $('tip').hidden = !tp;
   if (tp) { $('tip').firstElementChild.textContent = tp[0]; $('tip').lastElementChild.textContent = tp[1]; $('tip').lastElementChild.onclick = tp[2]; }
@@ -132,11 +136,11 @@ function render() {
   $('billgo').innerHTML = `<span>${t('bills')}</span><b>${!S.bills.length ? t('bnone') : bs.due.length ? `${t('unpaid')} ${short(bs.dueSum)}` : `✓ ${t('paidOk')}`}</b>${ICON.next}`;
   const [y, mo] = view.split('-').map(Number), month = inMonth(view), fx = fixedSum(month);
   $('mon').textContent = t('m')(y, mo);
-  $('msum').textContent = `${view === now.slice(0, 7) ? t('month') : t('m')(y, mo)}: ${vnd(M.spent(month) + fx)}${fx ? ` (${t('mfx')} ${vnd(fx)})` : ''}`;
+  $('msum').textContent = `${view === now.slice(0, 7) ? t('month') : t('m')(y, mo)}: ${money(M.spent(month) + fx)}${fx ? ` (${t('mfx')} ${money(fx)})` : ''}`;
   let h = '<i></i>'.repeat((new Date(y, mo - 1, 1).getDay() + 7 - firstDay()) % 7);
   for (let d = 1, n = new Date(y, mo, 0).getDate(); d <= n; d++) {
     const k = `${view}-${String(d).padStart(2, '0')}`, list = onDay(k), sp = M.spent(list), f = fixedSum(list), r = M.dayResult(S, E, k, now), v = sp || f;
-    h += `<button class="day${k === now ? ' now' : ''}${r === 'over' ? ' over' : ''}" data-d="${k}"${k > now ? ' disabled' : ''} aria-label="${d}/${mo}${v ? ', ' + vnd(v) : ''}${r === 'kept' ? ' ♥' : ''}"><span class="n">${d}</span>${r === 'kept' ? ICON.heart : ''}<span class="pile">${list.slice(-3).map(mini).join('')}</span><span class="amt${sp ? '' : ' fx'}">${v ? short(v) : ''}</span></button>`;
+    h += `<button class="day${k === now ? ' now' : ''}${r === 'over' ? ' over' : ''}" data-d="${k}"${k > now ? ' disabled' : ''} aria-label="${d}/${mo}${v ? ', ' + money(v) : ''}${r === 'kept' ? ' ♥' : ''}"><span class="n">${d}</span>${r === 'kept' ? ICON.heart : ''}<span class="pile">${list.slice(-3).map(mini).join('')}</span><span class="amt${sp ? '' : ' fx'}">${v ? short(v) : ''}</span></button>`;
   }
   $('grid').innerHTML = h; $('album').hidden = !stickers(view).length;
   if ($('day').open) drawDay(); if ($('stat').open) drawStats(); if ($('set').open) drawSettings(); if ($('billp').open) drawBills();
@@ -151,8 +155,8 @@ async function drawDay() {
   $('dt').textContent = t('d')(t('wdl')[d.getDay()], d.getDate(), d.getMonth() + 1);
   $('dnext').style.visibility = cur >= now ? 'hidden' : '';
   const over = l && sum > l.limit;
-  $('dbody').innerHTML = `<div class="tot"><div class="m"><span class="hand">${t('total')}</span><span class="${over ? 'bad' : ''}">${vnd(sum)}</span></div>
-    <div class="s">${l ? `<span>${t('lim')} ${vnd(l.limit)}</span><span class="${over ? 'bad' : ''}">${over ? t('over') : t('left')} ${vnd(Math.abs(l.limit - sum))}</span>` : `<span>${t('nolimit')}</span>`}</div>${f ? `<div class="s"><span>${t('fx')}</span><span>${vnd(f)}</span></div>` : ''}</div>`
+  $('dbody').innerHTML = `<div class="tot"><div class="m"><span class="hand">${t('total')}</span><span class="${over ? 'bad' : ''}">${money(sum)}</span></div>
+    <div class="s">${l ? `<span>${t('lim')} ${money(l.limit)}</span><span class="${over ? 'bad' : ''}">${over ? t('over') : t('left')} ${money(Math.abs(l.limit - sum))}</span>` : `<span>${t('nolimit')}</span>`}</div>${f ? `<div class="s"><span>${t('fx')}</span><span>${money(f)}</span></div>` : ''}</div>`
     + (list.length ? `<div class="line">${list.map(e => `<button class="it" data-id="${esc(e.id)}" style="${color(e.icon)};--r:${+e.rot || 0}deg"><span class="dot"></span><span class="card"><span class="pic${big.has(e.id) && !e.cut ? ' sq' : ''}">${big.has(e.id) ? `<img src="${esc(big.get(e.id))}" alt="">` : draw1(e.icon)}</span><span class="inf"><span class="tm">${ICON.clock}${esc(e.time)}</span><span class="nm hand">${esc(e.name || t('k')[e.icon] || '')}${e.fixed || e.name ? `<small>${e.fixed ? t('fx') : t('k')[e.icon]}</small>` : ''}</span><span class="tag">${num(e.amount)}</span></span></span></button>`).join('')}</div>`
       : `<div class="empty"><img src="${FACES[S.nospend[cur] ? 'proud' : 'sleepy']}" alt=""><p class="hand">${S.nospend[cur] ? t('noneOn') : t('noitems')}</p></div>`);
   $('dnone').hidden = list.some(e => !e.fixed) || S.nospend[cur] || !l;
@@ -169,8 +173,8 @@ function drawStats() {
   const b = BUBBLES[!top1 ? 'empty' : statMonth === now ? 'top' : 'topPast'];
   $('st').textContent = t('where')(m); $('snext').style.visibility = statMonth >= now ? 'hidden' : '';
   $('sbody').innerHTML = `<div class="hi"><div class="ma">${face(b.face)}</div><p class="bub">${esc(L(b.text).replace('{c}', top1 ? t('k')[top1[0]].toLowerCase() : ''))}</p></div>`
-    + `<div class="tot"><div class="m"><span>${t('spentAll')}</span><span>${vnd(M.spent(list))}</span></div>${f ? `<div class="s"><span>${t('paidAll')}</span><span>${vnd(f)}</span></div>` : ''}</div>`
-    + rows.map(([k, v]) => `<div class="cat" style="${color(k)}"><div><span><i></i>${t('k')[k]}</span><b>${vnd(v)}</b></div><div class="tr"><span style="width:${v / top1[1] * 100}%"></span></div></div>`).join('');
+    + `<div class="tot"><div class="m"><span>${t('spentAll')}</span><span>${money(M.spent(list))}</span></div>${f ? `<div class="s"><span>${t('paidAll')}</span><span>${money(f)}</span></div>` : ''}</div>`
+    + rows.map(([k, v]) => `<div class="cat" style="${color(k)}"><div><span><i></i>${t('k')[k]}</span><b>${money(v)}</b></div><div class="tr"><span style="width:${v / top1[1] * 100}%"></span></div></div>`).join('');
 }
 
 /* ---------- all stickers of a month in one picture ---------- */
@@ -344,8 +348,8 @@ const showToday = () => $('grid').querySelector('.now')?.scrollIntoView({ block:
 function react(before, after, l, first, e) {
   const was = M.mood(before, l.limit), is = M.mood(after, l.limit);
   let p;
-  if (is === 'over') { p = pick(was === 'over' ? 'again' : 'over'); popup(p, false, `${t('over')} ${vnd(after - l.limit)}`); }
-  else if (is === 'warn' && was !== 'warn') { p = pick('warn'); popup(p, false, `${t('left')} ${vnd(l.limit - after)}`); }
+  if (is === 'over') { p = pick(was === 'over' ? 'again' : 'over'); popup(p, false, `${t('over')} ${money(after - l.limit)}`); }
+  else if (is === 'warn' && was !== 'warn') { p = pick('warn'); popup(p, false, `${t('left')} ${money(l.limit - after)}`); }
   else {
     p = is === 'half' && was !== 'half' ? pick('half') : first ? pick('first') : null;
     toast(p ? p.text : t('saved'), p ? { face: e.icon === 'food' && p.face === 'normal' ? 'eat' : p.face } : {});
@@ -372,22 +376,24 @@ $('uf').onsubmit = async e => {
   e.preventDefault();
   const salary = digits($('usalary').value), savings = digits($('usave').value), payday = +$('upay').value, now = digits($('unow').value), err = k => { $('uerr').textContent = t(k); };
   if (!salary) return err('needSalary'); if (savings >= salary) return err('tooMuch'); if (!$('ufirst').hidden && !now) return err('needNow');
-  const s = blank(); Object.assign(s, { salary, savings, payday }); s.cycles = [M.firstCycle(today(), payday, now)]; M.refresh(s, [], today());
+  const s = blank(); Object.assign(s, { salary, savings, payday, cur: won() ? 'KRW' : 'VND' }); s.cycles = [M.firstCycle(today(), payday, now)]; M.refresh(s, [], today());
   try { await db.write([['meta', 'put', s]]); } catch { return err('saveErr'); }
   S = s; $('setup').close(); navigator.storage?.persist?.().catch(() => { }); render(); showToday();
 };
-const blank = () => ({ id: 'state', salary: 0, savings: 0, payday: 1, bills: [], cycles: [], nospend: {}, praised: null, backupAt: null, auto: false, loud: false, demo: false });
+const blank = () => ({ id: 'state', salary: 0, savings: 0, payday: 1, bills: [], cycles: [], nospend: {}, praised: null, backupAt: null, cur: 'VND', auto: false, loud: false, demo: false });
 
 /* ---------- settings ---------- */
 function drawSettings() {
+  const c = M.cycleOf(S, today()); if (c?.first != null) $('firstl').textContent = t('first')(dm(c.start)).replace('{u}', unit());
+  $('curbox').hidden = lang !== 'ko' && !won(); $('cur').value = won() ? 'KRW' : 'VND';
   const l = limit(today());
-  $('sum').innerHTML = l ? `<div class="m"><span class="hand">${t('perDay')}</span><span>${vnd(l.limit)}</span></div><div class="s"><span>${l.short ? t('shortBy') : t('freeNow')}</span><span>${vnd(l.short || l.left)}</span></div><div class="s"><span>${t('untilPay')}</span><span>${t('days')(l.days)}</span></div>` : '';
+  $('sum').innerHTML = l ? `<div class="m"><span class="hand">${t('perDay')}</span><span>${money(l.limit)}</span></div><div class="s"><span>${l.short ? t('shortBy') : t('freeNow')}</span><span>${money(l.short || l.left)}</span></div><div class="s"><span>${t('untilPay')}</span><span>${t('days')(l.days)}</span></div>` : '';
   $('bakh').textContent = t('backuph') + (S.backupAt ? ' ' + t('last')(dm(S.backupAt)) : '');
 }
 function openSettings() {
   const c = M.cycleOf(S, today());
   $('salary').value = num(S.salary); $('savings').value = S.savings ? num(S.savings) : ''; $('payday').value = S.payday;
-  $('firstbox').hidden = c?.first == null; if (c?.first != null) { $('firstl').textContent = t('first')(dm(c.start)); $('first').value = num(c.first); }
+  $('firstbox').hidden = c?.first == null; if (c?.first != null) { $('first').value = num(c.first); }
   $('auto').checked = S.auto; $('loud').checked = S.loud; $('lang').value = lang; $('serr').textContent = $('berr').textContent = '';
   $('bak').hidden = PREVIEW; resetBackup(); drawSettings(); $('set').showModal(); $('set').scrollTop = 0;
 }
@@ -404,8 +410,9 @@ $('sf').onsubmit = async e => {
   $('set').close(); render(); toast(t('saved'));
 };
 for (const k of ['auto', 'loud']) $(k).onchange = () => { S[k] = $(k).checked; db.write([saveState()]).catch(() => { }); };
-function setLang(l) { lang = l; try { localStorage.setItem('so-lang', l); } catch { } words(); if (S) { if (S.demo) sampleNames(); render(); } }
+function setLang(l) { lang = l; try { localStorage.setItem('so-lang', l); } catch { } words(); if (S?.demo) return restartSample(); if (S) render(); }
 $('lang').onchange = () => setLang($('lang').value);
+$('cur').onchange = async () => { const was = S.cur; S.cur = $('cur').value; try { await db.write([saveState()]); } catch { S.cur = was; $('serr').textContent = t('saveErr'); } words(); render(); };
 
 /* ---------- monthly bills ---------- */
 // due: not paid yet, by date (open = this pay cycle already has to pay it). paid: the payments of this cycle.
@@ -417,9 +424,9 @@ function billState() {
 }
 function drawBills() {
   const { now, due, paid, start, dueSum, paidSum } = billState(), tile = d => `<span class="cald"><b>${+d.slice(8)}</b>${t('mon')(+d.slice(5, 7))}</span>`;
-  $('bsum').innerHTML = `<div class="${dueSum ? 'bad' : ''}">${t('unpaid')}<b>${vnd(dueSum)}</b>${t('items')(due.length)}</div><div>${t('paidOk')}<b>${vnd(paidSum)}</b>${t('items')(paid.length)}</div>`;
-  $('bills').innerHTML = due.map(({ b, d, open }) => `<div class="brow">${tile(d)}<button type="button" class="bn" data-b="${esc(b.id)}">${esc(b.name)}<small class="${d < now ? 'late' : ''}">${d < now ? t('late') : t('every')(b.day)}</small></button><span class="side">${vnd(b.amount)}${open ? `<button type="button" class="do" data-p="${esc(b.id)}">${t('pay')}</button>` : `<span class="ok">${t('skip')(dm(start))}</span>`}</span></div>`).join('')
-    + paid.map(e => `<div class="brow done">${tile(e.date)}<button type="button" class="bn" data-e="${esc(e.id)}">${esc(e.name)}<small>✓ ${t('paidOn')(dm(e.date))}</small></button><span class="side">${vnd(e.amount)}</span></div>`).join('')
+  $('bsum').innerHTML = `<div class="${dueSum ? 'bad' : ''}">${t('unpaid')}<b>${money(dueSum)}</b>${t('items')(due.length)}</div><div>${t('paidOk')}<b>${money(paidSum)}</b>${t('items')(paid.length)}</div>`;
+  $('bills').innerHTML = due.map(({ b, d, open }) => `<div class="brow">${tile(d)}<button type="button" class="bn" data-b="${esc(b.id)}">${esc(b.name)}<small class="${d < now ? 'late' : ''}">${d < now ? t('late') : t('every')(b.day)}</small></button><span class="side">${money(b.amount)}${open ? `<button type="button" class="do" data-p="${esc(b.id)}">${t('pay')}</button>` : `<span class="ok">${t('skip')(dm(start))}</span>`}</span></div>`).join('')
+    + paid.map(e => `<div class="brow done">${tile(e.date)}<button type="button" class="bn" data-e="${esc(e.id)}">${esc(e.name)}<small>✓ ${t('paidOn')(dm(e.date))}</small></button><span class="side">${money(e.amount)}</span></div>`).join('')
     || `<div class="empty"><img src="${FACES.normal}" alt=""><p class="hand">${t('bempty')}</p></div>`;
 }
 $('billgo').onclick = $('billset').onclick = () => { $('set').close(); drawBills(); $('billp').showModal(); $('billp').scrollTop = 0; };
@@ -491,7 +498,7 @@ $('imp').onchange = $('uimp').onchange = async ev => {
     }
     if (!state) throw Error('empty');
     ops.push(['meta', 'put', state]); await db.write(ops);
-    S = state; E = list; T = thumbs; if (M.roll(S, E, today())) await db.write([saveState()]);
+    S = state; E = list; T = thumbs; words(); if (M.roll(S, E, today())) await db.write([saveState()]);
     if ($('setup').open) $('setup').close(); $('set').close(); render(); toast(t('restored'));
   } catch (x) { console.warn(x); err.textContent = t('badFile'); }
 };
@@ -512,20 +519,19 @@ $('form').onclick = e => { if (e.target === $('form') && e.clientY < $('form').g
 $('set').onclick = e => { if (e.target === $('set') && e.clientY < $('set').getBoundingClientRect().top) $('set').close(); };
 
 /* ---------- sample data, only inside a preview ---------- */
-const SAMPLE = { 'Cơm hộp': '도시락', 'Trà sữa': '밀크티', 'Hủ tiếu': '쌀국수', 'Áo thun': '티셔츠', 'Son môi': '립스틱', 'Cà phê': '커피', 'Đi chợ': '시장', 'Xem phim': '영화', 'Lẩu': '전골', 'Phở': '소고기 쌀국수', 'Quà sinh nhật': '생일 선물', 'Cơm tấm': '돼지갈비 덮밥' };
-function sampleNames() {
-  const pairs = [...Object.entries(SAMPLE), ...Object.keys(WORDS.vi.bn).map(k => [WORDS.vi.bn[k], WORDS.ko.bn[k]])], tr = x => { const p = pairs.find(p => p.includes(x.name)); if (p) x.name = L(p); };
-  E.filter(e => e.id.startsWith('demo')).forEach(tr); S.bills.forEach(tr);
-}
 async function seed() {
-  const n = today(), s = Object.assign(blank(), { demo: true, salary: 18e6, savings: 2e6, payday: 1, bills: [{ id: 'd1', name: t('bn').home, icon: 'home', amount: 3e6, day: 5 }, { id: 'd2', name: t('bn').power, icon: 'bill', amount: 42e4, day: 13 }] });
-  const first = M.shift(n, -27); s.cycles = [M.firstCycle(first, 1, 9e6)];
-  const rows = [[0, 'food', 65000, 'Cơm hộp', '11:52'], [0, 'drink', 25000, 'Trà sữa', '14:10'], [1, 'food', 55000, 'Hủ tiếu', '12:10'], [1, 'wear', 320000, 'Áo thun', '15:45'], [1, 'beauty', 410000, 'Son môi', '20:30'], [2, 'ride', 40000, '', '08:05'], [2, 'drink', 45000, 'Cà phê', '09:20'], [4, 'shop', 180000, 'Đi chợ', '17:30'], [5, 'fun', 150000, 'Xem phim', '19:00'], [5, 'food', 120000, 'Lẩu', '21:15'], [7, 'food', 50000, 'Phở', '07:40'], [9, 'gift', 850000, 'Quà sinh nhật', '16:00'], [9, 'drink', 90000, 'Trà sữa', '16:45'], [12, 'food', 70000, 'Cơm tấm', '12:30'], [18, 'shop', 230000, 'Đi chợ', '18:10']];
-  const list = rows.map(([d, icon, amount, name, time], i) => ({ id: 'demo' + i, date: M.shift(n, -d), time, amount, name, icon, cut: false, rot: [-5, 4, -2, 5, -4][i % 5], at: i }));
+  const ko = lang === 'ko', n = today(), pick2 = (v, k) => ko ? k : v;
+  const s = Object.assign(blank(), { demo: true, cur: pick2('VND', 'KRW'), salary: pick2(18e6, 28e5), savings: pick2(2e6, 3e5), payday: 1,
+    bills: [{ id: 'd1', name: t('bn').home, icon: 'home', amount: pick2(3e6, 5e5), day: 5 }, { id: 'd2', name: t('bn').power, icon: 'bill', amount: pick2(42e4, 45e3), day: 13 }] });
+  const first = M.shift(n, -27); s.cycles = [M.firstCycle(first, 1, pick2(9e6, 15e5))];
+  const rows = [[0, 'food', 65000, 'Cơm hộp', '11:52', 6500, '도시락'], [0, 'drink', 25000, 'Trà sữa', '14:10', 4800, '밀크티'], [1, 'food', 55000, 'Hủ tiếu', '12:10', 9500, '칼국수'], [1, 'wear', 320000, 'Áo thun', '15:45', 25000, '티셔츠'], [1, 'beauty', 410000, 'Son môi', '20:30', 18000, '립스틱'], [2, 'ride', 40000, '', '08:05', 3000, ''], [2, 'drink', 45000, 'Cà phê', '09:20', 4500, '커피'], [4, 'shop', 180000, 'Đi chợ', '17:30', 32000, '마트'], [5, 'fun', 150000, 'Xem phim', '19:00', 15000, '영화'], [5, 'food', 120000, 'Lẩu', '21:15', 18000, '삼겹살'], [7, 'food', 50000, 'Phở', '07:40', 4000, '김밥'], [9, 'gift', 850000, 'Quà sinh nhật', '16:00', 50000, '생일 선물'], [9, 'drink', 90000, 'Trà sữa', '16:45', 9600, '밀크티'], [12, 'food', 70000, 'Cơm tấm', '12:30', 9000, '덮밥'], [18, 'shop', 230000, 'Đi chợ', '18:10', 41000, '마트']];
+  const list = rows.map(([d, icon, amount, name, time, kAmount, kName], i) => ({ id: 'demo' + i, date: M.shift(n, -d), time, amount: pick2(amount, kAmount), name: pick2(name, kName), icon, cut: false, rot: [-5, 4, -2, 5, -4][i % 5], at: i }));
   s.cycles[0].snaps.push({ from: first, free: M.freeMoney(s, list, s.cycles[0]), end: s.cycles[0].end }); M.roll(s, list, n); s.nospend[M.shift(n, -3)] = true; s.praised = n;
-  await db.write([['meta', 'put', s], ...list.map(e => ['entries', 'put', e])]); S = s; E = list; sampleNames();
+  await db.write([['meta', 'put', s], ...list.map(e => ['entries', 'put', e])]); S = s; E = list;
 }
-$('wipe').onclick = async () => { await db.write([['entries', 'clear'], ['thumbs', 'clear'], ['photos', 'clear'], ['meta', 'delete', 'state']]); S = null; E = []; T = new Map(); $('sample').hidden = true; openSetup(); };
+const wipe = () => db.write([['entries', 'clear'], ['thumbs', 'clear'], ['photos', 'clear'], ['meta', 'delete', 'state']]);
+async function restartSample() { await wipe(); T = new Map(); await seed(); words(); render(); $('set').close(); }
+$('wipe').onclick = async () => { await wipe(); S = null; E = []; T = new Map(); $('sample').hidden = true; words(); openSetup(); };
 
 /* ---------- start, and every return to the app ---------- */
 let lastDay = today();
@@ -544,6 +550,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) audio
 words(); await db.open();
 S = await db.get('meta', 'state') || null; E = await db.all('entries'); T = new Map((await db.all('thumbs')).map(x => [x.id, x.data]));
 if (!S && PREVIEW) await seed();
+words();
 if (S) { await wake(); showToday(); } else {
   openSetup();
   if (IOS && !HOME_APP) { $('ima').innerHTML = face('cheer'); $('install').showModal(); }

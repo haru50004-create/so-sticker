@@ -67,8 +67,9 @@ export const spent = list => list.reduce((a, e) => a + (e.fixed ? 0 : e.amount),
 export function limitOn(s, entries, date) {
   const c = cycleOf(s, date); if (!c?.snaps.length) return null;
   const n = c.snaps.findLast(x => x.from <= date) ?? c.snaps[0];
+  const step = s.cur === 'KRW' ? 100 : 1000;   // the limit is rounded down to this
   const left = n.free - spent(entries.filter(e => e.date >= c.start && e.date < date)), days = daysBetween(date, n.end) + 1;
-  return { limit: Math.max(0, Math.floor(left / days / 1000) * 1000), short: Math.max(0, -left), left, days };
+  return { limit: Math.max(0, Math.floor(left / days / step) * step), short: Math.max(0, -left), left, days };
 }
 export const mood = (sum, limit) => sum > limit ? 'over' : !sum ? 'zero' : sum >= limit * .8 ? 'warn' : sum >= limit * .5 ? 'half' : 'good';
 /** 'kept', 'over' or null when nothing was recorded. Today counts as kept only after "I spent nothing". */

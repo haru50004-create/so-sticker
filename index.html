@@ -78,7 +78,7 @@
     <div class="two"><button type="button" class="btn w" id="square" data-t="square"></button><button type="button" class="btn" id="cutok" data-t="cutok"></button></div>
   </div>
   <label class="f" for="amount" data-t="amount"></label>
-  <div class="money"><input class="in" id="amount" inputmode="numeric" autocomplete="off" placeholder="65.000"><button type="button">000</button></div>
+  <div class="money"><input class="in" id="amount" inputmode="numeric" autocomplete="off" data-vnd="65000" data-krw="12000"><button type="button">000</button></div>
   <p class="err" id="err" role="alert"></p>
   <div class="lab" data-t="kind"></div><div class="icons" id="icons"></div>
   <label class="f" for="name" data-t="name"></label><input class="in" id="name" maxlength="40" autocomplete="off">
@@ -91,10 +91,10 @@
 <dialog id="setup" class="page"><form id="uf" novalidate>
   <div class="hi"><div class="ma" id="uma"></div><p class="bub hand" data-t="hi"></p></div>
   <label class="f" for="usalary" data-t="salary"></label>
-  <div class="money"><input class="in" id="usalary" inputmode="numeric" autocomplete="off" placeholder="15.000.000"><button type="button">000</button></div>
+  <div class="money"><input class="in" id="usalary" inputmode="numeric" autocomplete="off" data-vnd="15000000" data-krw="2800000"><button type="button">000</button></div>
   <label class="f" for="upay" data-t="payday"></label><select class="in payday" id="upay"></select>
   <div id="ufirst"><label class="f" for="unow" data-t="now"></label>
-    <div class="money"><input class="in" id="unow" inputmode="numeric" autocomplete="off" placeholder="3.000.000"><button type="button">000</button></div>
+    <div class="money"><input class="in" id="unow" inputmode="numeric" autocomplete="off" data-vnd="3000000" data-krw="500000"><button type="button">000</button></div>
     <p class="hint" data-t="nowh"></p></div>
   <label class="f" for="usave" data-t="savings"></label>
   <div class="money"><input class="in" id="usave" inputmode="numeric" autocomplete="off" placeholder="0"><button type="button">000</button></div>
@@ -130,6 +130,8 @@
   <label class="chk"><input type="checkbox" id="loud"><span data-t="loud"></span></label>
   <label class="f" for="lang" data-t="lang"></label>
   <select class="in" id="lang"><option value="vi">Tiếng Việt</option><option value="ko">한국어</option></select>
+  <div id="curbox"><label class="f" for="cur" data-t="cur"></label>
+    <select class="in" id="cur"><option value="KRW" data-t="KRW"></option><option value="VND" data-t="VND"></option></select><p class="hint" data-t="curh"></p></div>
   <div id="bak"><div class="lab" data-t="backup"></div><p class="hint" id="bakh"></p>
     <button type="button" class="btn" id="exp" data-t="exp"></button>
     <input class="sr" type="file" id="imp"><label class="btn w" for="imp" data-t="imp"></label>
