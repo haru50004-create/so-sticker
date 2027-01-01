@@ -12,18 +12,31 @@ const PREVIEW = self !== top;                       // shown inside another page
 const HOME_APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const KINDS = ['food', 'drink', 'shop', 'wear', 'beauty', 'ride', 'fun', 'gift', 'other'];
-const { vnd, num, digits } = M;
+const { digits } = M;
 const today = () => M.iso(new Date());
 const clock = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /* ---------- words ---------- */
-let lang = 'vi';   // Korean only after choosing it in the settings
-try { lang = localStorage.getItem('so-lang') || lang; } catch { }
+// Vietnamese (Korean in the sample preview), unless Korean was chosen in the settings or the app was opened with ?lang=ko.
+// The Korean home-screen app starts with ?app=ko, which counts only until a language is chosen.
+let lang = PREVIEW ? 'ko' : 'vi';
+try {
+  const q = new URLSearchParams(location.search), asked = q.get('lang');
+  if (Object.hasOwn(WORDS, asked)) { localStorage.setItem('so-lang', asked); history.replaceState(null, '', location.pathname); }
+  lang = localStorage.getItem('so-lang') || (q.get('app') === 'ko' ? 'ko' : lang);
+} catch { }
+if (!Object.hasOwn(WORDS, lang)) lang = 'vi';
 const t = k => WORDS[lang][k];
 const L = pair => pair[lang === 'ko' ? 1 : 0];
+// Amounts: 65.000 ₫ and 65k in Vietnamese, 65,000동 and 6.5만 in Korean.
+const num = n => lang === 'ko' ? M.num(n).replaceAll('.', ',') : M.num(n);
+const vnd = n => lang === 'ko' ? num(n) + '동' : M.vnd(n);
+const short = n => lang !== 'ko' ? M.short(n) : n < 1e4 ? num(n) : num(Math.floor(n / 1e4)) + (n < 1e6 && Math.floor(n % 1e4 / 1e3) ? '.' + Math.floor(n % 1e4 / 1e3) : '') + '만';
 const dm = s => { const d = M.parse(s); return t('dm')(d.getDate(), d.getMonth() + 1); };
 const dayName = n => n === 31 ? t('last31') : t('dayN')(n);
+
+const firstDay = () => lang === 'ko' ? 0 : 1;   // Korean calendars start on Sunday, Vietnamese ones on Monday
 
 /* ---------- small drawings ---------- */
 const stroke = (d, w = 2.4) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -65,13 +78,15 @@ const saveState = () => ['meta', 'put', S];
 
 function words() {
   document.documentElement.lang = lang; document.title = t('app');
+  $('manifest').href = lang === 'ko' ? 'manifest-ko.webmanifest' : 'manifest.webmanifest'; $('homename').content = t('appShort');
+  for (const i of document.querySelectorAll('.money input')) { if (i.value) i.value = num(digits(i.value)); if (i.placeholder) i.placeholder = num(digits(i.placeholder)); }
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
   for (const id of ['prev', 'dprev', 'sprev']) { $(id).innerHTML = ICON.prev; $(id).ariaLabel = t('prev'); }
   for (const id of ['next', 'dnext', 'snext']) { $(id).innerHTML = ICON.next; $(id).ariaLabel = t('next'); }
   for (const b of document.querySelectorAll('.ic[data-close]')) { b.innerHTML = ICON.close; b.ariaLabel = t('close'); }
   $('gear').innerHTML = ICON.gear; $('gear').ariaLabel = t('settings'); $('stats').innerHTML = ICON.stats; $('stats').ariaLabel = t('stats');
   $('hear').innerHTML = ICON.sound + esc(t('hear')); $('ma').ariaLabel = t('hear');
-  $('wds').innerHTML = t('wd').map(w => `<div class="wd">${w}</div>`).join('');
+  $('wds').innerHTML = t('wd').map((w, i) => `<div class="wd${i === (7 - firstDay()) % 7 ? ' sun' : ''}">${w}</div>`).join('');
   for (const s of document.querySelectorAll('.payday')) { const v = s.value; s.innerHTML = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${dayName(i + 1)}</option>`).join(''); s.value = v || 1; }
 }
 
@@ -114,14 +129,14 @@ function render() {
   if (tp) { $('tip').firstElementChild.textContent = tp[0]; $('tip').lastElementChild.textContent = tp[1]; $('tip').lastElementChild.onclick = tp[2]; }
 
   const bs = billState();
-  $('billgo').innerHTML = `<span>${t('bills')}</span><b>${!S.bills.length ? t('bnone') : bs.due.length ? `${t('unpaid')} ${M.short(bs.dueSum)}` : `✓ ${t('paidOk')}`}</b>${ICON.next}`;
+  $('billgo').innerHTML = `<span>${t('bills')}</span><b>${!S.bills.length ? t('bnone') : bs.due.length ? `${t('unpaid')} ${short(bs.dueSum)}` : `✓ ${t('paidOk')}`}</b>${ICON.next}`;
   const [y, mo] = view.split('-').map(Number), month = inMonth(view), fx = fixedSum(month);
   $('mon').textContent = t('m')(y, mo);
   $('msum').textContent = `${view === now.slice(0, 7) ? t('month') : t('m')(y, mo)}: ${vnd(M.spent(month) + fx)}${fx ? ` (${t('mfx')} ${vnd(fx)})` : ''}`;
-  let h = '<i></i>'.repeat((new Date(y, mo - 1, 1).getDay() + 6) % 7);
+  let h = '<i></i>'.repeat((new Date(y, mo - 1, 1).getDay() + 7 - firstDay()) % 7);
   for (let d = 1, n = new Date(y, mo, 0).getDate(); d <= n; d++) {
     const k = `${view}-${String(d).padStart(2, '0')}`, list = onDay(k), sp = M.spent(list), f = fixedSum(list), r = M.dayResult(S, E, k, now), v = sp || f;
-    h += `<button class="day${k === now ? ' now' : ''}${r === 'over' ? ' over' : ''}" data-d="${k}"${k > now ? ' disabled' : ''} aria-label="${d}/${mo}${v ? ', ' + vnd(v) : ''}${r === 'kept' ? ' ♥' : ''}"><span class="n">${d}</span>${r === 'kept' ? ICON.heart : ''}<span class="pile">${list.slice(-3).map(mini).join('')}</span><span class="amt${sp ? '' : ' fx'}">${v ? M.short(v) : ''}</span></button>`;
+    h += `<button class="day${k === now ? ' now' : ''}${r === 'over' ? ' over' : ''}" data-d="${k}"${k > now ? ' disabled' : ''} aria-label="${d}/${mo}${v ? ', ' + vnd(v) : ''}${r === 'kept' ? ' ♥' : ''}"><span class="n">${d}</span>${r === 'kept' ? ICON.heart : ''}<span class="pile">${list.slice(-3).map(mini).join('')}</span><span class="amt${sp ? '' : ' fx'}">${v ? short(v) : ''}</span></button>`;
   }
   $('grid').innerHTML = h; $('album').hidden = !stickers(view).length;
   if ($('day').open) drawDay(); if ($('stat').open) drawStats(); if ($('set').open) drawSettings(); if ($('billp').open) drawBills();
@@ -168,7 +183,7 @@ async function drawSheet() {
   try {
     const blob = await album({
       title: t('m')(y, m), count: t('shcount')(list.length, kept), say: t('shsay'), app: t('app'), face: FACES.proud,
-      items: list.map(e => ({ picture: async () => T.has(e.id) ? (await db.get('photos', e.id))?.data || T.get(e.id) : null, cut: e.cut, drawing: DRAWINGS[e.icon] || DRAWINGS.other, color: css.getPropertyValue(`--${DRAWINGS[e.icon] ? e.icon : 'other'}`), rot: +e.rot || 0, amount: $('shamt').checked ? M.short(e.amount) : null })),
+      items: list.map(e => ({ picture: async () => T.has(e.id) ? (await db.get('photos', e.id))?.data || T.get(e.id) : null, cut: e.cut, drawing: DRAWINGS[e.icon] || DRAWINGS.other, color: css.getPropertyValue(`--${DRAWINGS[e.icon] ? e.icon : 'other'}`), rot: +e.rot || 0, amount: $('shamt').checked ? short(e.amount) : null })),
     });
     if (run !== sheetRun) return;
     sheetFile = new File([blob], `so-sticker-${sheetMonth}.jpg`, { type: 'image/jpeg' });
@@ -263,7 +278,7 @@ $('icons').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { D.i
 let regular = [];
 function paintRegulars() {
   regular = M.regulars(E, id => T.has(id), M.shift(today(), -90)); $('re').hidden = !!D.id || !regular.length;
-  $('relist').innerHTML = regular.map(({ e, pic }, i) => `<button type="button" data-i="${i}" style="${color(e.icon)}">${mini(pic || e)}<span class="nm">${esc(e.name || t('k')[e.icon])}</span><b>${M.short(e.amount)}</b></button>`).join('');
+  $('relist').innerHTML = regular.map(({ e, pic }, i) => `<button type="button" data-i="${i}" style="${color(e.icon)}">${mini(pic || e)}<span class="nm">${esc(e.name || t('k')[e.icon])}</span><b>${short(e.amount)}</b></button>`).join('');
   $('relist').scrollLeft = 0;
 }
 $('relist').onclick = async ev => {
@@ -280,7 +295,7 @@ for (const b of document.querySelectorAll('.money button')) {
   i.oninput = () => {
     const after = i.value.slice(i.selectionEnd).replace(/\D/g, '').length, n = digits(i.value); i.value = n ? num(n) : '';
     // The dots move, so the cursor is put back before the same digits.
-    let at = i.value.length; for (let k = after; k > 0 && at > 0; at--) if (i.value[at - 1] !== '.') k--;
+    let at = i.value.length; for (let k = after; k > 0 && at > 0; at--) if (/\d/.test(i.value[at - 1])) k--;
     i.setSelectionRange(at, at);
   };
   b.onclick = () => { const n = digits(i.value); if (n && n < 1e8) i.value = num(n * 1000); i.focus(); };
@@ -389,7 +404,7 @@ $('sf').onsubmit = async e => {
   $('set').close(); render(); toast(t('saved'));
 };
 for (const k of ['auto', 'loud']) $(k).onchange = () => { S[k] = $(k).checked; db.write([saveState()]).catch(() => { }); };
-function setLang(l) { lang = l; try { localStorage.setItem('so-lang', l); } catch { } words(); if (S) render(); }
+function setLang(l) { lang = l; try { localStorage.setItem('so-lang', l); } catch { } words(); if (S) { if (S.demo) sampleNames(); render(); } }
 $('lang').onchange = () => setLang($('lang').value);
 
 /* ---------- monthly bills ---------- */
@@ -497,13 +512,18 @@ $('form').onclick = e => { if (e.target === $('form') && e.clientY < $('form').g
 $('set').onclick = e => { if (e.target === $('set') && e.clientY < $('set').getBoundingClientRect().top) $('set').close(); };
 
 /* ---------- sample data, only inside a preview ---------- */
+const SAMPLE = { 'Cơm hộp': '도시락', 'Trà sữa': '밀크티', 'Hủ tiếu': '쌀국수', 'Áo thun': '티셔츠', 'Son môi': '립스틱', 'Cà phê': '커피', 'Đi chợ': '시장', 'Xem phim': '영화', 'Lẩu': '전골', 'Phở': '소고기 쌀국수', 'Quà sinh nhật': '생일 선물', 'Cơm tấm': '돼지갈비 덮밥' };
+function sampleNames() {
+  const pairs = [...Object.entries(SAMPLE), ...Object.keys(WORDS.vi.bn).map(k => [WORDS.vi.bn[k], WORDS.ko.bn[k]])], tr = x => { const p = pairs.find(p => p.includes(x.name)); if (p) x.name = L(p); };
+  E.filter(e => e.id.startsWith('demo')).forEach(tr); S.bills.forEach(tr);
+}
 async function seed() {
   const n = today(), s = Object.assign(blank(), { demo: true, salary: 18e6, savings: 2e6, payday: 1, bills: [{ id: 'd1', name: t('bn').home, icon: 'home', amount: 3e6, day: 5 }, { id: 'd2', name: t('bn').power, icon: 'bill', amount: 42e4, day: 13 }] });
   const first = M.shift(n, -27); s.cycles = [M.firstCycle(first, 1, 9e6)];
   const rows = [[0, 'food', 65000, 'Cơm hộp', '11:52'], [0, 'drink', 25000, 'Trà sữa', '14:10'], [1, 'food', 55000, 'Hủ tiếu', '12:10'], [1, 'wear', 320000, 'Áo thun', '15:45'], [1, 'beauty', 410000, 'Son môi', '20:30'], [2, 'ride', 40000, '', '08:05'], [2, 'drink', 45000, 'Cà phê', '09:20'], [4, 'shop', 180000, 'Đi chợ', '17:30'], [5, 'fun', 150000, 'Xem phim', '19:00'], [5, 'food', 120000, 'Lẩu', '21:15'], [7, 'food', 50000, 'Phở', '07:40'], [9, 'gift', 850000, 'Quà sinh nhật', '16:00'], [9, 'drink', 90000, 'Trà sữa', '16:45'], [12, 'food', 70000, 'Cơm tấm', '12:30'], [18, 'shop', 230000, 'Đi chợ', '18:10']];
   const list = rows.map(([d, icon, amount, name, time], i) => ({ id: 'demo' + i, date: M.shift(n, -d), time, amount, name, icon, cut: false, rot: [-5, 4, -2, 5, -4][i % 5], at: i }));
   s.cycles[0].snaps.push({ from: first, free: M.freeMoney(s, list, s.cycles[0]), end: s.cycles[0].end }); M.roll(s, list, n); s.nospend[M.shift(n, -3)] = true; s.praised = n;
-  await db.write([['meta', 'put', s], ...list.map(e => ['entries', 'put', e])]); S = s; E = list;
+  await db.write([['meta', 'put', s], ...list.map(e => ['entries', 'put', e])]); S = s; E = list; sampleNames();
 }
 $('wipe').onclick = async () => { await db.write([['entries', 'clear'], ['thumbs', 'clear'], ['photos', 'clear'], ['meta', 'delete', 'state']]); S = null; E = []; T = new Map(); $('sample').hidden = true; openSetup(); };
 
