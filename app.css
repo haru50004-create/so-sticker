@@ -241,3 +241,13 @@ input:focus-visible+.btn{outline:3px solid var(--deep);outline-offset:2px}
 .day .n.w{box-shadow:inset 0 -5px 0 #a9d8f2}.day.now .n.w{box-shadow:0 2px 0 1px #a9d8f2}
 .pin{text-align:center;font-size:26px!important;letter-spacing:.4em;padding-left:.4em!important}
 .lockin{max-width:320px;margin:0 auto;text-align:center;padding-top:8dvh;display:grid;gap:12px}.lockin .ma{height:170px}.lockin>.hand{font-size:20px}#lhint{background:var(--white);border:2px dashed #eab6c3;border-radius:18px;padding:12px 14px}#loff{margin-top:10px}
+/* turning pages, pulling panels down */
+.cal,#stat,#five,#day,.cal button,#stat button,#five button,#day button{touch-action:pan-y pinch-zoom}#tray,#tray button{touch-action:none}
+.leaf{position:fixed;z-index:3;pointer-events:none;transform-origin:50% 100%;will-change:transform;background:var(--paper) radial-gradient(var(--dot) 1.2px,transparent 1.4px) 0 0/18px 18px;box-shadow:0 0 16px #54352f4d}
+.book .leaf{z-index:1;background:linear-gradient(#f0e2c488 1px,transparent 1px) 0 0/17px 17px,linear-gradient(90deg,#f0e2c488 1px,transparent 1px) 0 0/17px 17px,var(--paper)}.book .leaf>div{padding:4px 0 10px}
+.sheet:before{content:"";display:block;width:44px;height:5px;border-radius:3px;background:#e0c9a8;margin:-3px auto 1px}
+#tray:before{content:"";display:block;width:44px;height:5px;border-radius:3px;background:#e0c9a8;margin:0 auto 2px}
+.pickm{display:block;margin:auto;padding:0 10px}.pickm *{pointer-events:none}.pickm:after{content:"";display:inline-block;width:8px;height:8px;margin-left:9px;border:solid var(--deep);border-width:0 3px 3px 0;border-radius:1px;transform:translateY(-3px) rotate(45deg)}.cutout.pickm{display:flex;position:relative;padding:0 8px}.cutout.pickm:after{position:absolute;right:-7px;top:50%;margin:-5px 0 0;transform:rotate(45deg)}
+.jy{max-width:280px;margin:4px auto 8px}.jy b{font:700 22px Mali,'Apple SD Gothic Neo','Noto Sans KR',sans-serif}
+.months{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding-bottom:8px}.months button{position:relative;min-height:56px;background:var(--white);border:2px solid var(--line);border-radius:16px;font-weight:800}
+.months .now{border-color:var(--deep)}.months [aria-current]{background:var(--deep);border-color:var(--deep);color:#fff}.months :disabled{opacity:.4;cursor:default}.months .has:after{content:"";position:absolute;left:50%;bottom:6px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#ff9dbd}

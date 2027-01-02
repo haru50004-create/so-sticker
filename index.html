@@ -26,7 +26,7 @@
   <button class="one" id="one"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 33l3-10L28 5l7 7-18 18z" fill="#ffd65c" stroke="#54352f" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 9l7 7" stroke="#54352f" stroke-width="2.5"/></svg><span class="ot"><b id="onet"></b><span id="ones"></span></span><em id="oneb"></em></button>
   <button class="yest" id="yest"></button>
   <section class="cal">
-    <div class="bar"><button class="ic" id="prev"></button><h2 id="mon"></h2><button class="ic" id="next"></button></div>
+    <div class="bar"><button class="ic" id="prev"></button><h2><button id="mon" class="pickm"></button></h2><button class="ic" id="next"></button></div>
     <p class="sum" id="msum"></p>
     <button class="chip mid" id="mtoday" data-t="toToday"></button>
     <div class="grid" id="wds"></div>
@@ -35,7 +35,7 @@
 </main>
 
 <section id="stat" class="tabp" hidden>
-  <div class="bar"><button class="ic" id="sprev"></button><h2 id="st" class="cutout"></h2><button class="ic" id="snext"></button></div>
+  <div class="bar"><button class="ic" id="sprev"></button><h2><button id="st" class="cutout pickm"></button></h2><button class="ic" id="snext"></button></div>
   <div id="sbody"></div>
 </section>
 
@@ -211,6 +211,12 @@
   <div id="lhint" hidden><p id="lhintt"></p><p id="loffat"></p><button class="btn w" id="loff" data-t="offAsk"></button></div>
   <button class="big w" id="lback" data-t="cancel"></button>
 </div></dialog>
+
+<dialog id="jump" class="sheet">
+  <div class="bar"><h2 data-t="jumpT"></h2><button type="button" class="ic" data-close="jump"></button></div>
+  <div class="bar jy"><button type="button" class="ic" id="jprev"></button><b id="jyear" aria-live="polite"></b><button type="button" class="ic" id="jnext"></button></div>
+  <div class="months" id="jmonths"></div>
+</dialog>
 
 <dialog id="ask"><p id="askt"></p><button class="big" id="askyes"></button><button class="big w" id="askno"></button></dialog>
 

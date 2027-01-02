@@ -5,6 +5,7 @@ import * as V from './diary.js';
 import * as sfx from './sfx.js';
 import * as M from './money.js';
 import * as Y from './months.js';
+import { pager, pull } from './swipe.js';
 import * as db from './store.js';
 import { cut, ready as cutter } from './cut.js';
 import { album } from './album.js';
@@ -93,8 +94,8 @@ function words() {
   $('manifest').href = lang === 'ko' ? 'manifest-ko.webmanifest' : 'manifest.webmanifest'; $('homename').content = t('appShort');
   for (const i of document.querySelectorAll('.money input')) { if (i.value) i.value = num(digits(i.value)); if (i.dataset.vnd) i.placeholder = num(+(won() ? i.dataset.krw : i.dataset.vnd)); }
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
-  for (const id of ['prev', 'dprev', 'sprev', 'fprev']) { $(id).innerHTML = ICON.prev; $(id).ariaLabel = t('prev'); }
-  for (const id of ['next', 'dnext', 'snext', 'fnext']) { $(id).innerHTML = ICON.next; $(id).ariaLabel = t('next'); }
+  for (const id of ['prev', 'dprev', 'sprev', 'fprev', 'jprev']) { $(id).innerHTML = ICON.prev; $(id).ariaLabel = t('prev'); }
+  for (const id of ['next', 'dnext', 'snext', 'fnext', 'jnext']) { $(id).innerHTML = ICON.next; $(id).ariaLabel = t('next'); }
   for (const b of document.querySelectorAll('.ic[data-close]')) { b.innerHTML = ICON.close; b.ariaLabel = t('close'); }
   $('gear').innerHTML = ICON.gear; $('gear').ariaLabel = t('settings'); $('add').innerHTML = ICON.plus; $('add').ariaLabel = t('add');
   for (const b of document.querySelectorAll('[data-tab]')) b.innerHTML = ICON[b.dataset.tab] + `<span>${t({ home: 'tHome', stat: 'tStat', billp: 'tBill', five: 'tFive' }[b.dataset.tab])}</span>`;
@@ -171,7 +172,7 @@ function go(k) {
   if (!again) noise('page'); tab = k; render(); scrollTo(0, 0);
 }
 $('nav').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
-$('mtoday').onclick = () => { view = today().slice(0, 7); render(); };
+$('mtoday').onclick = () => toMonth(today().slice(0, 7));
 
 /* ---------- one line a day ---------- */
 const diaryDay = () => V.diaryDay(M, new Date()), lineOf = d => N.get(d)?.text || '', eveFrom = () => S.eve ?? 20;
@@ -237,7 +238,7 @@ async function drawDay() {
   $('dnone').hidden = list.some(e => !e.fixed) || S.nospend[cur] || !l || fut;
   if (!$('tray').hidden) drawTray();
 }
-$('dtoday').onclick = () => { cur = today(); noise('page'); drawDay(); $('day').scrollTop = 0; };
+$('dtoday').onclick = () => { closeTray(); dayGo(cur < today() ? 1 : -1, () => { cur = today(); return drawDay(); }); };
 // Decorating: a page is already dressed, this only changes it. Each tap is saved at once.
 let before = null;
 function drawTray() {
@@ -324,8 +325,8 @@ function drawFive() {
   $('fbody').innerHTML = rows.filter(k => k <= now).map(row).join('') + cards + rows.filter(k => k > now).map(row).join('');
 }
 $('fbody').onclick = e => { const k = e.target.closest('[data-y]')?.dataset.y; if (!k) return; if (k === diaryDay() && !lineOf(k)) return openWrite(k); noise('page'); openDay(k); };
-const flip = n => { fiveDate = M.shift(fiveDate, n); noise('page'); drawFive(); };
-$('fprev').onclick = () => flip(-1); $('fnext').onclick = () => flip(1); $('ftoday').onclick = () => { fiveDate = diaryDay(); drawFive(); };
+const fiveGo = pager({ area: $('five'), page: $('fbody'), can: n => n < 0 || fiveDate < diaryDay(), done: () => noise('page'), turn: n => { fiveDate = M.shift(fiveDate, n); drawFive(); } });
+$('fprev').onclick = () => fiveGo(-1); $('fnext').onclick = () => fiveGo(1); $('ftoday').onclick = () => fiveGo(fiveDate < diaryDay() ? 1 : -1, () => { fiveDate = diaryDay(); drawFive(); });
 
 /* ---------- all stickers of a month in one picture ---------- */
 const stickers = m => inMonth(m).filter(e => !e.fixed).sort((a, b) => a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : a.at - b.at);
@@ -563,8 +564,8 @@ for (const k of ['auto', 'loud', 'sfx']) $(k).onchange = () => { S[k] = $(k).che
 function setLang(l) { lang = l; audio.pause(); fetchVoices(); try { localStorage.setItem('so-lang', l); } catch { } words(); if (S?.demo) return restartSample(); if (S) { S.cur = won() ? 'KRW' : 'VND'; db.write([saveState()]).catch(() => { }); render(); } }
 /** Asks before something that changes the whole book. */
 const confirm2 = (text, yes, no) => new Promise(done => {
-  $('askt').textContent = text; $('askyes').textContent = yes; $('askno').textContent = no; let r = false;
-  $('askyes').onclick = () => { r = true; $('ask').close(); }; $('askno').onclick = () => $('ask').close(); $('ask').onclose = () => done(r); $('ask').showModal();
+  $('askt').textContent = text; $('askyes').textContent = yes; $('askno').textContent = no; let r = null;
+  $('askyes').onclick = () => { r = true; $('ask').close(); }; $('askno').onclick = () => { r = false; $('ask').close(); }; $('ask').onclose = () => done(r); $('ask').showModal();
 });
 $('lang').onchange = async () => {
   if (S.demo) return setLang($('lang').value);
@@ -713,17 +714,43 @@ $('imp').onchange = $('uimp').onchange = async ev => {
 
 /* ---------- moving around ---------- */
 const moveMonth = Y.addMonth;
-$('prev').onclick = () => { view = moveMonth(view, -1); render(); }; $('next').onclick = () => { view = moveMonth(view, 1); render(); };
-$('sprev').onclick = () => { statMonth = moveMonth(statMonth, -1); drawStats(); }; $('snext').onclick = () => { statMonth = moveMonth(statMonth, 1); drawStats(); };
+// A finger to the left turns to what comes next, like a page of a book. The arrows make the same movement.
+const page = () => noise('page');
+const monthGo = pager({ area: document.querySelector('.cal'), page: $('grid'), done: page, turn: n => { view = moveMonth(view, n); render(); } });
+const statGo = pager({ area: $('stat'), page: $('sbody'), done: page, can: n => n < 0 || statMonth < today().slice(0, 7), turn: n => { statMonth = moveMonth(statMonth, n); drawStats(); } });
+const dayGo = pager({ area: $('day'), page: $('dbody'), done: page, scroller: $('day'), skip: '#tray', left: 4, can: n => n < 0 || cur !== today(), turn: n => { closeTray(); cur = M.shift(cur, n); return drawDay(); } });
+$('prev').onclick = () => monthGo(-1); $('next').onclick = () => monthGo(1); $('sprev').onclick = () => statGo(-1); $('snext').onclick = () => statGo(1);
+const toMonth = m => m !== view && monthGo(m > view ? 1 : -1, () => { view = m; render(); });
+
+// A tap on the name of the month: any month of any year.
+let J = null;   // {year, now: the month that is shown, last: the latest that may be chosen, go}
+function drawJump() {
+  const has = new Set([...E.map(e => e.date.slice(0, 7)), ...[...N.keys()].map(d => d.slice(0, 7))]), now = today().slice(0, 7);
+  $('jyear').textContent = t('yr')(J.year); $('jnext').style.visibility = J.last && J.year >= +J.last.slice(0, 4) ? 'hidden' : '';
+  $('jmonths').innerHTML = Array.from({ length: 12 }, (_, i) => { const m = `${J.year}-${String(i + 1).padStart(2, '0')}`; return `<button type="button" data-m="${m}"${J.last && m > J.last ? ' disabled' : ''}${m === J.now ? ' aria-current="true"' : ''} class="${m === now ? 'now' : ''}${has.has(m) ? ' has' : ''}" aria-label="${t('mon')(i + 1)}${has.has(m) ? ', ' + t('hasRec') : ''}">${t('mon')(i + 1)}</button>`; }).join('');
+}
+function openJump(now, last, go) { J = { year: +now.slice(0, 4), now, last, go }; drawJump(); $('jump').showModal(); }
+$('mon').onclick = () => openJump(view, null, toMonth);
+$('st').onclick = () => openJump(statMonth, today().slice(0, 7), m => m !== statMonth && statGo(m > statMonth ? 1 : -1, () => { statMonth = m; drawStats(); }));
+$('jprev').onclick = () => { J.year--; drawJump(); }; $('jnext').onclick = () => { J.year++; drawJump(); };
+$('jmonths').onclick = e => { const m = e.target.closest('[data-m]')?.dataset.m; if (m) { $('jump').close(); J.go(m); } };
+
 $('grid').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { noise('page'); openDay(b.dataset.d); } };
-const turn = n => { cur = M.shift(cur, n); noise('page'); drawDay(); $('day').scrollTop = 0; };
-$('dprev').onclick = () => turn(-1); $('dnext').onclick = () => turn(1); $('day').onclose = closeTray;
+$('dprev').onclick = () => dayGo(-1); $('dnext').onclick = () => dayGo(1); $('day').onclose = closeTray;
 $('dbody').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openForm(E.find(x => x.id === b.dataset.id)); if (e.target.closest('#story')) openWrite(cur); };
 $('add').onclick = () => openForm(); $('dadd').onclick = () => openForm(null, cur === today() ? null : cur);
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => $(b.dataset.close).close();
 $('form').onclose = () => { shot = null; picRun++; $('photo').replaceChildren(); };
-$('form').onclick = e => { if (e.target === $('form') && e.clientY < $('form').getBoundingClientRect().top) $('form').close(); };
-$('set').onclick = e => { if (e.target === $('set') && e.clientY < $('set').getBoundingClientRect().top) $('set').close(); };
+// The panels from below also close when they are pulled down, or by a tap above them. What was typed is not lost that way without asking.
+const typed = id => [...$(id).querySelectorAll('.in:not(#eve,#lang)')].map(i => i.value.replace(/[.,]/g, '')).join('\n') + (id === 'form' ? `\n${!!shot}${D?.photo || D?.thumb || ''}` : '');
+for (const d of document.querySelectorAll('dialog.sheet')) {
+  const id = d.id, show = d.showModal; let was = '';
+  d.showModal = () => { show.call(d); was = typed(id); };
+  const may = () => { if (typed(id) === was) return true; confirm2(t('loseT'), t('loseN'), t('loseY')).then(stay => { if (stay === false) d.close(); }); return false; };
+  pull(d, ask => ask ? may() : d.close());
+  d.onclick = e => { if (e.target === d && e.clientY < d.getBoundingClientRect().top && may()) d.close(); };
+}
+pull($('tray'), ask => ask || closeTray(), () => true);
 
 /* ---------- sample data, only inside a preview ---------- */
 async function seed() {

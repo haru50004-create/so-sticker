@@ -2,7 +2,7 @@
 // Pages and code: newest first, saved copy when offline. Large files that never change: saved copy first.
 // Raise the number in C when a picture, voice, font or vendor file changes.
 const C = 'so-sticker-1';
-const CODE = ['./', 'album.js', 'app.css', 'app.js', 'cut.js', 'diary.js', 'icons.js', 'ma.js', 'money.js', 'months.js', 'sfx.js', 'store.js', 'words.js', 'manifest.webmanifest', 'manifest-ko.webmanifest'];
+const CODE = ['./', 'album.js', 'app.css', 'app.js', 'cut.js', 'diary.js', 'icons.js', 'ma.js', 'money.js', 'months.js', 'sfx.js', 'store.js', 'swipe.js', 'words.js', 'manifest.webmanifest', 'manifest-ko.webmanifest'];
 const FIXED = ['icon-192.png', 'icon-512.png', ...['wink', 'cheer', 'worried', 'angry', 'cry', 'flowers', 'eat', 'yawn'].map(n => `girl/${n}.webp`),
   ...['mali-latin-500', 'mali-latin-700', 'mali-vietnamese-500', 'mali-vietnamese-700', 'nunito-latin-600', 'nunito-latin-800', 'nunito-vietnamese-600', 'nunito-vietnamese-800'].map(n => `font/${n}-normal.woff2`),
 ];
